@@ -18,13 +18,16 @@ afterEach(() => {
   localStorage.clear();
 });
 
-async function searchWithoutMatches(tab = "Nasheeds") {
+async function openLibrary({
+  tab = "Nasheeds",
+  slideshows = [{ _id: "show-1", title: "Example slideshow" }],
+} = {}) {
   global.fetch = jest.fn(async (url) => ({
     ok: true,
     json: async () => {
       if (url.endsWith("/user/auth")) return { token };
       if (url.includes("/slideshow")) {
-        return { slideshows: [{ _id: "show-1", title: "Example slideshow" }] };
+        return { slideshows };
       }
       return [{ _id: "nasheed-1", engTitle: "Example Nasheed" }];
     },
@@ -42,6 +45,10 @@ async function searchWithoutMatches(tab = "Nasheeds") {
   if (tab === "Slideshows") {
     fireEvent.click(screen.getByRole("tab", { name: tab }));
   }
+}
+
+async function searchWithoutMatches(tab) {
+  await openLibrary({ tab });
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "unmatched" } });
 }
 
@@ -80,4 +87,15 @@ test.each([
 
   expect(await screen.findByText("/create/slideshow")).toBeInTheDocument();
   expect(localStorage.getItem("token")).toBe(token);
+});
+
+test("a signed-in user with an empty slideshow library can click the card to create one", async () => {
+  localStorage.setItem("token", token);
+  await openLibrary({ tab: "Slideshows", slideshows: [] });
+
+  const heading = screen.getByText("You don’t have any slideshows yet");
+  expect(screen.getByRole("link", { name: "Create a slideshow" })).toContainElement(heading);
+  fireEvent.click(heading);
+
+  expect(await screen.findByText("/create/slideshow")).toBeInTheDocument();
 });

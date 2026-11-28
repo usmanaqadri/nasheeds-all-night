@@ -4,6 +4,7 @@ import {
   Box,
   Modal,
   IconButton,
+  Slider,
   CircularProgress,
   Tooltip,
   Dialog,
@@ -101,7 +102,7 @@ export default function MyModal({
   disablePresentationControls = false,
   sessionMeta = null,
 }) {
-  const { user } = useAuth();
+  const { user, expireSession } = useAuth();
   const navigate = useNavigate();
   const isV2 = nasheed?.schemaVersion === 2;
   const isSlideshow = nasheed?.type === "slideshow";
@@ -128,6 +129,7 @@ export default function MyModal({
   const token = localStorage.getItem("token");
   const engWFootnote = [...eng];
   const [counter, setCounter] = useState(0);
+  const [previewSlide, setPreviewSlide] = useState(null);
   const [loadingPDF, setLoadingPDF] = useState(false);
   const [pdfGenerated, setPdfGenerated] = useState(false);
   const [pdfFailed, setPdfFailed] = useState(false);
@@ -559,6 +561,10 @@ export default function MyModal({
       const sessionId = await createLiveSession(_id, token);
       navigate(`/session/${sessionId}`);
     } catch (error) {
+      if (error.status === 401) {
+        expireSession(token);
+        return;
+      }
       setAlertMessage(error.message || "Failed to create live session.");
       setShowAlert(true);
     } finally {
@@ -1499,26 +1505,44 @@ export default function MyModal({
                 )}
               </div>
 
-              <div className="presentation-footer-bottom">
-                <div className="presentation-sync">
-                  {sessionMeta?.isOutOfSync && (
-                    <div className="sync-banner">
-                      <span>You are out of sync with the leader.</span>
-                      <button
-                        type="button"
-                        className="sync-banner-button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          sessionMeta?.onSyncToLeader?.();
-                        }}
-                      >
-                        <SyncOutlined fontSize="inherit" />
-                        Sync
-                      </button>
-                    </div>
-                  )}
+              {sessionMeta?.isOutOfSync && (
+                <div className="sync-banner">
+                  <span>You are out of sync with the leader.</span>
+                  <button
+                    type="button"
+                    className="sync-banner-button"
+                    onClick={() => sessionMeta?.onSyncToLeader?.()}
+                  >
+                    <SyncOutlined fontSize="inherit" />
+                    Sync
+                  </button>
                 </div>
+              )}
 
+              <div className="presentation-footer-bottom">
+                {totalScreens > 1 && !disablePresentationControls && (
+                  <Slider
+                    aria-label="Go to slide"
+                    getAriaValueText={(slide) => `${slide} of ${totalScreens}`}
+                    min={1}
+                    max={totalScreens}
+                    value={previewSlide ?? Math.min(currentScreen, totalScreens)}
+                    valueLabelDisplay="auto"
+                    onChange={(_, slide) => setPreviewSlide(slide)}
+                    onChangeCommitted={(_, slide) => {
+                      setPreviewSlide(null);
+                      const nextIndex = (slide - 1) * slideStep;
+                      if (nextIndex !== currentIndex) updatePresentationIndex(nextIndex);
+                    }}
+                    onTouchCancel={() => setPreviewSlide(null)}
+                    onKeyDown={(event) => {
+                      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                        event.stopPropagation();
+                      }
+                    }}
+                    sx={{ color: "#e4c878", minWidth: 0, mx: 1 }}
+                  />
+                )}
                 <div className="slide-number">
                   {slideNumber(currentScreen, totalScreens)}
                 </div>

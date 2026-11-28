@@ -52,6 +52,7 @@ import { DragIndicator } from "@mui/icons-material";
 
 import { baseURL } from "../utils/constants";
 import { useAuth } from "./AuthContext";
+import { SnackbarAlert } from "../utils/helperFunctions";
 import { updateFootnotesForTextChange } from "../utils/footnoteOffsets";
 import FootnotedTranslation from "./FootnotedTranslation";
 import { MetadataEditor } from "./MetadataEditor";
@@ -1075,7 +1076,13 @@ export default function NasheedV2Editor({ mode = "edit" }) {
         py: 3,
       }}
     >
-      {message && (
+      <SnackbarAlert
+        open={message?.type === "success"}
+        onClose={() => setMessage(null)}
+        type="success"
+        message={message?.type === "success" ? message.text : undefined}
+      />
+      {message && message.type !== "success" && (
         <Alert severity={message.type} sx={{ mb: 2 }}>
           {message.text}
         </Alert>

@@ -26,6 +26,7 @@ const Home = () => {
   const [slideshows, setSlideshows] = useState([]);
   const [filteredSlideshows, setFilteredSlideshows] = useState([]);
   const [activeTab, setActiveTab] = useState("nasheeds");
+  const [searchQuery, setSearchQuery] = useState("");
   const [nasheedId, setNasheedId] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
   const [showAlert, setShowAlert] = useState(false);
@@ -33,6 +34,9 @@ const Home = () => {
 
   const isNasheedTab = activeTab === "nasheeds";
   const results = isNasheedTab ? filteredNasheeds : filteredSlideshows;
+  const slideshowEmptyMessage = loggedIn && slideshows.length === 0 && !searchQuery.trim()
+    ? "You don’t have any slideshows yet"
+    : "No slideshows found";
   const createPath = isNasheedTab ? "/create/nasheed" : "/create/slideshow";
   const signInDestination = useRef(null);
 
@@ -151,6 +155,7 @@ const Home = () => {
   }, [user?.id]);
 
   const handleSearch = (search) => {
+    setSearchQuery(search);
     const query = removeDiacritics(search).toLowerCase();
     const filteredNasheedList = (nasheeds ?? []).filter((nasheed) =>
       removeDiacritics(nasheed.engTitle).toLowerCase().includes(query),
@@ -289,7 +294,7 @@ const Home = () => {
               }}
             >
               <Typography component="span" sx={{ fontSize: "1.6rem" }} role="status">
-                {isNasheedTab ? "No nasheeds found" : "No slideshows found"}
+                {isNasheedTab ? "No nasheeds found" : slideshowEmptyMessage}
               </Typography>
               <Typography
                 id="empty-results-action"

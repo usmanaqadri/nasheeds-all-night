@@ -20,7 +20,7 @@ import { baseURL } from "../utils/constants";
 
 const CreateSession = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, expireSession } = useAuth();
   const token = localStorage.getItem("token");
   const [loading, setLoading] = useState(true);
   const [creatingId, setCreatingId] = useState(null);
@@ -74,6 +74,10 @@ const CreateSession = () => {
       const sessionId = await createLiveSession(slideshowId, token);
       navigate(`/session/${sessionId}`);
     } catch (error) {
+      if (error.status === 401) {
+        expireSession(token);
+        return;
+      }
       setAlert({
         type: "error",
         message: error.message || "Failed to create live session.",
