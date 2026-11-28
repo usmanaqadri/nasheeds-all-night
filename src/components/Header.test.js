@@ -124,7 +124,7 @@ test("guests can see the disabled creation actions and their sign-in tooltip", a
 
   fireEvent.mouseOver(screen.getByText("New Nasheed"));
   expect(await screen.findByRole("tooltip")).toHaveTextContent(
-    "Sign in to access these features",
+    "Sign in to access this feature",
   );
 });
 
@@ -134,7 +134,7 @@ test("tapping a disabled action shows its tooltip without hovering", async () =>
   fireEvent.click(screen.getByText("Host a session"));
 
   expect(await screen.findByRole("tooltip")).toHaveTextContent(
-    "Sign in to access these features",
+    "Sign in to access this feature",
   );
   expect(screen.getByRole("menu")).toBeInTheDocument();
 });

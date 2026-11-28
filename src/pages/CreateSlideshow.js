@@ -60,6 +60,11 @@ import {
 const idOf = (value) => String(value ?? "");
 const makeId = () =>
   `local-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+const editorSelectMenuProps = {
+  PaperProps: {
+    sx: { "& .MuiMenuItem-root": { fontSize: "1.6rem" } },
+  },
+};
 const layoutLabels = {
   "arab-rom-eng": "Arabic, transliteration, English",
   "arab-eng": "Arabic, English",
@@ -101,7 +106,7 @@ const LyricLine = ({ line, layout, compact = false }) => (
       <Typography
         color="text.secondary"
         sx={{
-          fontSize: "1.25rem",
+          fontSize: "1.5rem",
           fontStyle: "italic",
           overflowWrap: "anywhere",
         }}
@@ -110,7 +115,7 @@ const LyricLine = ({ line, layout, compact = false }) => (
       </Typography>
     )}
     {(layout === "arab-rom-eng" || layout === "arab-eng") && (
-      <Typography sx={{ fontSize: "1.25rem", overflowWrap: "anywhere" }}>
+      <Typography sx={{ fontSize: "1.5rem", overflowWrap: "anywhere" }}>
         {line.eng}
       </Typography>
     )}
@@ -589,32 +594,30 @@ const CreateSlideshow = () => {
           py: 4,
           px: { xs: 2, md: 5, xl: 8 },
           maxWidth: "1700px",
-          "& .MuiTypography-h4": { fontSize: "2rem", fontWeight: 700 },
-          "& .MuiTypography-h5": { fontSize: "1.65rem" },
-          "& .MuiTypography-h6": { fontSize: "1.4rem", fontWeight: 650 },
-          "& .MuiTypography-subtitle1": { fontSize: "1.2rem" },
+          "& .MuiTypography-h4": { fontSize: "2.4rem", fontWeight: 700 },
+          "& .MuiTypography-h5": { fontSize: "2rem" },
+          "& .MuiTypography-h6": { fontSize: "1.8rem", fontWeight: 650 },
+          "& .MuiTypography-subtitle1": { fontSize: "1.6rem" },
           "& .MuiTypography-subtitle2": {
-            fontSize: "1.125rem",
+            fontSize: "1.5rem",
             fontWeight: 600,
           },
-          "& .MuiTypography-body2": { fontSize: "1.05rem" },
-          "& .MuiTypography-caption": { fontSize: "0.95rem" },
+          "& .MuiTypography-body2": { fontSize: "1.5rem" },
+          "& .MuiTypography-caption": { fontSize: "1.3rem" },
           "& .MuiTypography-overline": {
-            fontSize: "0.95rem",
+            fontSize: "1.3rem",
             letterSpacing: "0.06em",
           },
           "& .MuiButton-root": {
-            fontSize: "1.05rem",
+            fontSize: "1.4rem",
             minHeight: 44,
             textTransform: "none",
           },
-          "& .MuiChip-label": { fontSize: "0.95rem" },
-          "& .MuiInputBase-input": { fontSize: "1.1rem" },
-          "& .MuiInputLabel-root": { fontSize: "1.05rem" },
-          "& .MuiSelect-select": { fontSize: "1.1rem" },
-          "& .MuiMenuItem-root": { fontSize: "1.05rem" },
+          "& .MuiChip-label": { fontSize: "1.3rem" },
+          "& .MuiInputBase-root, & .MuiInputLabel-root": { fontSize: "1.6rem" },
+          "& .MuiAlert-message": { fontSize: "1.5rem" },
           "& .MuiIconButton-root": { padding: "10px" },
-          "& .MuiSvgIcon-root": { fontSize: "1.4rem" },
+          "& .MuiSvgIcon-root": { fontSize: "1.8rem" },
         }}
       >
         <SnackbarAlert
@@ -799,7 +802,7 @@ const CreateSlideshow = () => {
                             <Typography
                               fontWeight={selected ? 700 : 600}
                               sx={{
-                                fontSize: "1.1rem",
+                                fontSize: "1.6rem",
                                 lineHeight: 1.4,
                                 mb: 0.75,
                                 px: 2,
@@ -812,7 +815,7 @@ const CreateSlideshow = () => {
                               dir="rtl"
                               color="text.secondary"
                               sx={{
-                                fontSize: "1.3rem",
+                                fontSize: "1.8rem",
                                 lineHeight: 1.7,
                               }}
                             >
@@ -850,7 +853,7 @@ const CreateSlideshow = () => {
                   startIcon={<NoteAddOutlined />}
                   fullWidth
                   onClick={addCustomSlide}
-                  sx={{ fontSize: "1rem", py: 1.25 }}
+                  sx={{ fontSize: "1.4rem", py: 1.25 }}
                 >
                   Add custom slide
                 </Button>
@@ -911,7 +914,7 @@ const CreateSlideshow = () => {
                     Remove all title intros
                   </Button>
                 </Stack>
-                <Typography color="text.secondary" sx={{ fontSize: "1.05rem" }}>
+                <Typography color="text.secondary" sx={{ fontSize: "1.5rem" }}>
                   Your slideshow's running order. Select an item to edit it
                   below, or use the arrows to reorder it.
                 </Typography>
@@ -954,20 +957,20 @@ const CreateSlideshow = () => {
                             <Typography
                               color="primary"
                               fontWeight={700}
-                              sx={{ minWidth: 32, fontSize: "1.2rem" }}
+                              sx={{ minWidth: 32, fontSize: "1.4rem" }}
                             >
                               {index + 1}.
                             </Typography>
                             <Box sx={{ flex: 1, minWidth: 0 }}>
                               <Typography
                                 fontWeight={600}
-                                sx={{ fontSize: "1.15rem" }}
+                                sx={{ fontSize: "1.5rem" }}
                               >
                                 {isCustom ? slide.title : slide.engTitle}
                               </Typography>
                               <Typography
                                 color="text.secondary"
-                                sx={{ fontSize: "1rem" }}
+                                sx={{ fontSize: "1.4rem" }}
                               >
                                 {isCustom
                                   ? `Custom slide · ${count} lines`
@@ -994,7 +997,7 @@ const CreateSlideshow = () => {
                                     />
                                   }
                                   label={
-                                    <Typography sx={{ fontSize: "0.95rem" }}>
+                                    <Typography sx={{ fontSize: "1.3rem" }}>
                                       Show title before this nasheed
                                     </Typography>
                                   }
@@ -1253,9 +1256,6 @@ const CreateSlideshow = () => {
                                             title: e.target.value,
                                           }))
                                         }
-                                        inputProps={{
-                                          style: { fontSize: "1.1rem" },
-                                        }}
                                       />
                                       <Stack
                                         direction="row"
@@ -1377,7 +1377,7 @@ const CreateSlideshow = () => {
                                                         position: "absolute",
                                                         left: "50%",
                                                         transform: "translateX(-50%)",
-                                                        fontSize: "1.1rem",
+                                                        fontSize: "1.6rem",
                                                         fontWeight: 600,
                                                         whiteSpace: "nowrap",
                                                         pointerEvents: "none",
@@ -1460,6 +1460,7 @@ const CreateSlideshow = () => {
                                                     <InputLabel>Language</InputLabel>
                                                     <Select
                                                       label="Language"
+                                                      MenuProps={editorSelectMenuProps}
                                                       value={line.language || "ar"}
                                                       onChange={(e) =>
                                                         updateCustomLine(
@@ -1514,7 +1515,7 @@ const CreateSlideshow = () => {
                                                     value={line.rom || ""}
                                                     inputProps={{
                                                       style: {
-                                                        fontSize: "1.15rem",
+                                                        fontSize: "1.5rem",
                                                       },
                                                     }}
                                                     onChange={(e) =>
@@ -1534,7 +1535,7 @@ const CreateSlideshow = () => {
                                                     value={line.eng || ""}
                                                     inputProps={{
                                                       style: {
-                                                        fontSize: "1.15rem",
+                                                        fontSize: "1.5rem",
                                                       },
                                                     }}
                                                     onChange={(e) =>
@@ -1556,11 +1557,13 @@ const CreateSlideshow = () => {
                                   ) : (
                                     <>
                                       <FormControl fullWidth size="small">
-                                        <InputLabel>
+                                        <InputLabel id={`presentation-layout-${slide.id}`}>
                                           Presentation layout
                                         </InputLabel>
                                         <Select
+                                          labelId={`presentation-layout-${slide.id}`}
                                           label="Presentation layout"
+                                          MenuProps={editorSelectMenuProps}
                                           value={slide.layout}
                                           onChange={(e) =>
                                             updateSlide(slide.id, (s) => ({

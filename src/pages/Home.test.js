@@ -1,0 +1,83 @@
+import "@testing-library/jest-dom";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
+import { AuthProvider } from "../components/AuthContext";
+import Home from "./Home";
+
+jest.mock("@react-oauth/google", () => ({
+  useGoogleLogin: ({ onSuccess }) => () => onSuccess({ code: "google-code" }),
+}));
+jest.mock("../components/Modal", () => () => null);
+
+const token = `header.${btoa(JSON.stringify({ id: "user-1" }))}.signature`;
+const originalFetch = global.fetch;
+const Location = () => <output>{useLocation().pathname}</output>;
+
+afterEach(() => {
+  global.fetch = originalFetch;
+  localStorage.clear();
+});
+
+async function searchWithoutMatches(tab = "Nasheeds") {
+  global.fetch = jest.fn(async (url) => ({
+    ok: true,
+    json: async () => {
+      if (url.endsWith("/user/auth")) return { token };
+      if (url.includes("/slideshow")) {
+        return { slideshows: [{ _id: "show-1", title: "Example slideshow" }] };
+      }
+      return [{ _id: "nasheed-1", engTitle: "Example Nasheed" }];
+    },
+  }));
+
+  render(
+    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <AuthProvider>
+        <Home />
+        <Location />
+      </AuthProvider>
+    </MemoryRouter>,
+  );
+  await screen.findByPlaceholderText("Search for a nasheed");
+  if (tab === "Slideshows") {
+    fireEvent.click(screen.getByRole("tab", { name: tab }));
+  }
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "unmatched" } });
+}
+
+test("a signed-in user can open the add page from an empty search", async () => {
+  localStorage.setItem("token", token);
+  await searchWithoutMatches();
+
+  const card = screen.getByRole("link", { name: "Add a new nasheed" });
+  expect(card).toContainElement(screen.getByText("No nasheeds found"));
+  fireEvent.click(screen.getByText("No nasheeds found"));
+
+  expect(await screen.findByText("/create/nasheed")).toBeInTheDocument();
+});
+
+test("a guest goes to the add page after successful sign-in", async () => {
+  await searchWithoutMatches();
+
+  const card = screen.getByRole("button", { name: "Sign in to add a nasheed" });
+  expect(card).toContainElement(screen.getByText("No nasheeds found"));
+  fireEvent.click(screen.getByText("No nasheeds found"));
+
+  expect(await screen.findByText("/create/nasheed")).toBeInTheDocument();
+  expect(localStorage.getItem("token")).toBe(token);
+});
+
+test.each([
+  [true, "link", "Create a slideshow"],
+  [false, "button", "Sign in to create a slideshow"],
+])("an empty slideshow search opens the editor (signed in: %s)", async (signedIn, role, action) => {
+  if (signedIn) localStorage.setItem("token", token);
+  await searchWithoutMatches("Slideshows");
+
+  const heading = screen.getByText("No slideshows found");
+  expect(screen.getByRole(role, { name: action })).toContainElement(heading);
+  fireEvent.click(heading);
+
+  expect(await screen.findByText("/create/slideshow")).toBeInTheDocument();
+  expect(localStorage.getItem("token")).toBe(token);
+});

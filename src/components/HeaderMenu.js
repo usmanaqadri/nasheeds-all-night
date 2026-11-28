@@ -244,7 +244,7 @@ export default function HeaderMenu({ isHome }) {
             <MenuItem key={path} disabled sx={{ p: 0 }}>
               <Tooltip
                 describeChild
-                title="Sign in to access these features"
+                title="Sign in to access this feature"
                 placement="top"
                 disableTouchListener
                 disableInteractive

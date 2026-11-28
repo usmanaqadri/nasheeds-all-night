@@ -1,5 +1,16 @@
 import { Card, Typography } from "@mui/material";
 
+export const nasheedCardHoverSx = {
+  boxShadow: "0 4px 20px rgba(0, 0, 0, 0.1)",
+  transition:
+    "background-color 0.3s ease, transform 0.2s ease, box-shadow 0.2s ease",
+  "&:hover": {
+    backgroundColor: "#bacaf5",
+    boxShadow: "0 6px 24px rgba(0, 0, 0, 0.2)",
+    transform: "scale(1.02)",
+  },
+};
+
 function NasheedBoard({ nasheeds, onClick }) {
   const nasheedDivs = nasheeds.map((nasheed, index) => (
     <Card
@@ -7,24 +18,17 @@ function NasheedBoard({ nasheeds, onClick }) {
       variant="outlined"
       onClick={onClick(index)}
       sx={{
+        ...nasheedCardHoverSx,
         backgroundColor: "rgba(255, 251, 246, 0.8)",
-        boxShadow: "0 4px 20px rgba(0, 0, 0, 0.1)",
         padding: "20px 40px",
         borderRadius: "16px",
         cursor: "pointer",
-        transition:
-          "background-color 0.3s ease, transform 0.2s ease, box-shadow 0.2s ease",
         margin: "10px",
         flex: "0 0 220px",
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-between",
 
-        "&:hover": {
-          backgroundColor: "#bacaf5",
-          boxShadow: "0 6px 24px rgba(0, 0, 0, 0.2)",
-          transform: "scale(1.02)",
-        },
       }}
     >
       <Typography
