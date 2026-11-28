@@ -151,9 +151,20 @@ export default function HeaderMenu({ isHome }) {
         aria-expanded={open}
         aria-controls={open ? "main-menu" : undefined}
         onClick={(event) => setAnchorEl(event.currentTarget)}
-        sx={{ mr: "10px", width: 48, height: 48, color: isHome ? "white" : "#222" }}
+        sx={{
+          mr: "10px",
+          width: 48,
+          height: 48,
+          border: "1px solid rgba(255,255,255,0.65)",
+          borderRadius: 2,
+          color: "#fff",
+          backgroundColor: "#102844",
+          boxShadow: "0 2px 8px rgba(0,0,0,0.28)",
+          "&:hover, &[aria-expanded='true']": { backgroundColor: "#214466" },
+          "&.Mui-focusVisible": { outline: "2px solid #1f4b99", outlineOffset: 2 },
+        }}
       >
-        <MenuIcon fontSize="large" />
+        <MenuIcon sx={{ fontSize: "3rem" }} />
       </IconButton>
 
       <Menu
