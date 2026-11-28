@@ -12,6 +12,7 @@ import {
   Menu,
   MenuItem,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import {
@@ -41,6 +42,7 @@ export default function HeaderMenu({ isHome }) {
   const { loggedIn, user, signOut, setLoggedIn, setUser } = useAuth();
   const navigate = useNavigate();
   const [anchorEl, setAnchorEl] = useState(null);
+  const [tooltipPath, setTooltipPath] = useState(null);
   const [joinOpen, setJoinOpen] = useState(false);
   const [sessionCode, setSessionCode] = useState("");
   const [joinError, setJoinError] = useState("");
@@ -67,6 +69,7 @@ export default function HeaderMenu({ isHome }) {
 
   const closeMenu = () => {
     resetJoinValidation();
+    setTooltipPath(null);
     setAnchorEl(null);
     setJoinOpen(false);
     setSessionCode("");
@@ -225,16 +228,46 @@ export default function HeaderMenu({ isHome }) {
             <ListItemText primary="Home" />
           </MenuItem>
         )}
-        {loggedIn && createActions.map(({ path, label, Icon }) => (
-          <MenuItem key={path} onClick={() => navigateFromMenu(path)}>
-            <ListItemIcon><Icon /></ListItemIcon>
-            <ListItemText primary={label} />
-          </MenuItem>
-        ))}
+        {createActions.map(({ path, label, Icon }) => {
+          const contents = (
+            <>
+              <ListItemIcon><Icon /></ListItemIcon>
+              <ListItemText primary={label} />
+            </>
+          );
+
+          return loggedIn ? (
+            <MenuItem key={path} onClick={() => navigateFromMenu(path)}>
+              {contents}
+            </MenuItem>
+          ) : (
+            <MenuItem key={path} disabled sx={{ p: 0 }}>
+              <Tooltip
+                describeChild
+                title="Sign in to access these features"
+                placement="top"
+                disableTouchListener
+                disableInteractive
+                open={tooltipPath === path}
+                onOpen={() => setTooltipPath(path)}
+                onClose={() => setTooltipPath((current) => current === path ? null : current)}
+                slotProps={{ tooltip: { sx: { fontSize: "1.3rem" } } }}
+              >
+                <Box
+                  onClick={() => setTooltipPath(path)}
+                  sx={{ display: "flex", alignItems: "center", flex: 1, alignSelf: "stretch", px: 2, pointerEvents: "auto" }}
+                >
+                  {contents}
+                </Box>
+              </Tooltip>
+            </MenuItem>
+          );
+        })}
         <MenuItem
           aria-expanded={joinOpen}
           aria-controls={joinOpen ? "join-session-form" : undefined}
           onClick={() => {
+            setTooltipPath(null);
             if (joinOpen) resetJoinValidation();
             setJoinOpen(!joinOpen);
           }}
@@ -264,12 +297,22 @@ export default function HeaderMenu({ isHome }) {
             onKeyDown={handleJoinFormKeyDown}
             sx={{ px: 2, pt: 0.5, pb: 1.5 }}
           >
+            <Typography
+              id="join-session-instructions"
+              sx={{ mb: 1, fontSize: "1.3rem" }}
+            >
+              At a gathering? Enter the code your host shared to follow along.
+            </Typography>
             <Box sx={{ display: "flex", gap: 1 }}>
               <TextField
                 id="join-session-code"
                 inputRef={codeInput}
                 error={Boolean(joinError)}
-                inputProps={{ "aria-describedby": joinError ? "join-session-error" : undefined }}
+                inputProps={{
+                  "aria-describedby": joinError
+                    ? "join-session-instructions join-session-error"
+                    : "join-session-instructions",
+                }}
                 fullWidth
                 size="small"
                 autoComplete="off"
