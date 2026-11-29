@@ -7,11 +7,20 @@ import Home from "./Home";
 jest.mock("@react-oauth/google", () => ({
   useGoogleLogin: ({ onSuccess }) => () => onSuccess({ code: "google-code" }),
 }));
-jest.mock("../components/Modal", () => () => null);
+jest.mock("../components/Modal", () => ({ nasheed, onClose, shareUrl }) => (
+  <div role="dialog">
+    {nasheed.engTitle}
+    {shareUrl && <a href={shareUrl}>Share nasheed</a>}
+    <button onClick={onClose}>Close nasheed</button>
+  </div>
+));
 
 const token = `header.${btoa(JSON.stringify({ id: "user-1" }))}.signature`;
 const originalFetch = global.fetch;
-const Location = () => <output>{useLocation().pathname}</output>;
+const Location = () => {
+  const { pathname, search } = useLocation();
+  return <output>{pathname + search}</output>;
+};
 
 afterEach(() => {
   global.fetch = originalFetch;
@@ -20,6 +29,7 @@ afterEach(() => {
 
 async function openLibrary({
   tab = "Nasheeds",
+  url = "/",
   slideshows = [{ _id: "show-1", title: "Example slideshow" }],
 } = {}) {
   global.fetch = jest.fn(async (url) => ({
@@ -29,12 +39,15 @@ async function openLibrary({
       if (url.includes("/slideshow")) {
         return { slideshows };
       }
-      return [{ _id: "nasheed-1", engTitle: "Example Nasheed" }];
+      return [{ _id: "nasheed-1", engTitle: "Example Nasheed", slug: "example-nasheed", isPublic: true }];
     },
   }));
 
   render(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter
+      initialEntries={[url]}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <AuthProvider>
         <Home />
         <Location />
@@ -98,4 +111,18 @@ test("a signed-in user with an empty slideshow library can click the card to cre
   fireEvent.click(heading);
 
   expect(await screen.findByText("/create/slideshow")).toBeInTheDocument();
+});
+
+test("a guest can open a shared nasheed and close it without clearing unrelated URL parameters", async () => {
+  await openLibrary({ url: "/?nasheed=example-nasheed&from=share" });
+
+  expect(screen.getByRole("dialog")).toHaveTextContent("Example Nasheed");
+  expect(screen.getByRole("link", { name: "Share nasheed" })).toHaveAttribute(
+    "href",
+    `${window.location.origin}/?nasheed=example-nasheed`,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Close nasheed" }));
+
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getByText("/?from=share")).toBeInTheDocument();
 });

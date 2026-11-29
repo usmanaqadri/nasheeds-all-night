@@ -243,6 +243,43 @@
   gap: 0.5rem;
   min-height: 2.5rem;
 }
+.presentation-slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 0.8rem;
+}
+.presentation-chapters {
+  position: relative;
+  height: 1.6rem;
+}
+.presentation-chapter {
+  position: absolute;
+  width: 1.6rem;
+  height: 1.6rem;
+  top: 0;
+  transform: translateX(-50%);
+  padding: 0;
+  border: 0;
+  border-radius: 0.3rem;
+  color: #e4c878;
+  background: transparent;
+  cursor: pointer;
+}
+.presentation-chapter::after {
+  content: "";
+  display: block;
+  width: 0.7rem;
+  height: 0.9rem;
+  margin: auto;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+}
+.presentation-chapter:hover,
+.presentation-chapter:focus-visible {
+  z-index: 1;
+  color: white;
+  background: rgba(255, 255, 255, 0.18);
+}
 .slide-number {
   position: absolute !important;
   right: 10px;

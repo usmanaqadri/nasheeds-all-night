@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useGoogleLogin } from "@react-oauth/google";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useHref, useLocation, useNavigate } from "react-router-dom";
 import { Box, ButtonBase, Tab, Tabs, Typography } from "@mui/material";
 import Loader from "../components/Loader.js";
 import MyModal from "../components/Modal.js";
@@ -19,6 +19,8 @@ import { buildSlideshowModalData } from "../utils/slideshowHelpers.js";
 
 const Home = () => {
   const navigate = useNavigate();
+  const { search, hash } = useLocation();
+  const homeHref = useHref("/");
   const { user, loggedIn, setLoggedIn, setUser } = useAuth();
   const [loading, setLoading] = useState(true);
   const [nasheeds, setNasheeds] = useState(null);
@@ -27,13 +29,22 @@ const Home = () => {
   const [filteredSlideshows, setFilteredSlideshows] = useState([]);
   const [activeTab, setActiveTab] = useState("nasheeds");
   const [searchQuery, setSearchQuery] = useState("");
-  const [nasheedId, setNasheedId] = useState(0);
-  const [isOpen, setIsOpen] = useState(false);
+  const [localSelection, setLocalSelection] = useState(null);
   const [showAlert, setShowAlert] = useState(false);
   const [alertMessage, setAlertMessage] = useState(null);
 
   const isNasheedTab = activeTab === "nasheeds";
   const results = isNasheedTab ? filteredNasheeds : filteredSlideshows;
+  const sharedNasheedKey = new URLSearchParams(search).get("nasheed");
+  const selectedNasheed = sharedNasheedKey
+    ? nasheeds?.find(({ slug, _id }) => slug === sharedNasheedKey || _id === sharedNasheedKey)
+    : localSelection;
+  const shareUrl = sharedNasheedKey && selectedNasheed?.isPublic
+    ? new URL(
+        `${homeHref}?${new URLSearchParams({ nasheed: sharedNasheedKey })}`,
+        window.location.origin,
+      ).href
+    : null;
   const slideshowEmptyMessage = loggedIn && slideshows.length === 0 && !searchQuery.trim()
     ? "You don’t have any slideshows yet"
     : "No slideshows found";
@@ -167,12 +178,31 @@ const Home = () => {
     setFilteredSlideshows(filteredSlideshowList);
   };
 
-  const handleClick = (index) => () => {
-    setNasheedId(index);
-    setIsOpen(true);
+  const updateNasheedParam = (key) => {
+    const params = new URLSearchParams(search);
+    if (key) {
+      params.set("nasheed", key);
+    } else {
+      params.delete("nasheed");
+    }
+    navigate({ search: params.toString(), hash }, { replace: true });
   };
+
+  const handleClick = (index) => () => {
+    const selected = results[index];
+    const key = selected.slug || selected._id;
+    if (isNasheedTab && key) {
+      setLocalSelection(null);
+      updateNasheedParam(key);
+    } else {
+      setLocalSelection(selected);
+      if (sharedNasheedKey) updateNasheedParam(null);
+    }
+  };
+
   const handleClose = () => {
-    setIsOpen(false);
+    setLocalSelection(null);
+    if (sharedNasheedKey) updateNasheedParam(null);
   };
 
   const handleSlideshowDeleted = (deletedId) => {
@@ -182,7 +212,7 @@ const Home = () => {
     setFilteredSlideshows((prev) =>
       prev.filter((slideshow) => slideshow._id !== deletedId),
     );
-    setIsOpen(false);
+    handleClose();
   };
 
   return (
@@ -314,12 +344,13 @@ const Home = () => {
           )}
         </>
       )}
-      {isOpen && (
+      {selectedNasheed && (
         <MyModal
-          open={isOpen}
+          open
           onClose={handleClose}
           onSlideshowDeleted={handleSlideshowDeleted}
-          nasheed={results[nasheedId]}
+          nasheed={selectedNasheed}
+          shareUrl={shareUrl}
         />
       )}
     </div>
