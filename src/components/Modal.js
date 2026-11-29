@@ -4,6 +4,7 @@ import {
   Box,
   Modal,
   IconButton,
+  Slider,
   CircularProgress,
   Tooltip,
   Dialog,
@@ -23,6 +24,7 @@ import {
   ErrorOutline,
   DeleteOutline,
   LinkOutlined,
+  ShareOutlined,
   SyncOutlined,
 } from "@mui/icons-material";
 import "./Modal.css";
@@ -100,8 +102,9 @@ export default function MyModal({
   forcePresentationMode = false,
   disablePresentationControls = false,
   sessionMeta = null,
+  shareUrl = null,
 }) {
-  const { user } = useAuth();
+  const { user, expireSession } = useAuth();
   const navigate = useNavigate();
   const isV2 = nasheed?.schemaVersion === 2;
   const isSlideshow = nasheed?.type === "slideshow";
@@ -109,6 +112,14 @@ export default function MyModal({
   const slideshowScreens = useMemo(
     () => (isSlideshow ? buildSlideshowScreens(slideshowSections) : []),
     [isSlideshow, slideshowSections],
+  );
+  const slideshowChapters = useMemo(
+    () => slideshowScreens.flatMap(({ section }, index) =>
+      index === 0 || section !== slideshowScreens[index - 1].section
+        ? [{ index, title: section.engTitle || section.title || `Slide ${index + 1}` }]
+        : [],
+    ),
+    [slideshowScreens],
   );
   const isSlideBased = isV2 || isSlideshow;
 
@@ -128,11 +139,13 @@ export default function MyModal({
   const token = localStorage.getItem("token");
   const engWFootnote = [...eng];
   const [counter, setCounter] = useState(0);
+  const [previewSlide, setPreviewSlide] = useState(null);
   const [loadingPDF, setLoadingPDF] = useState(false);
   const [pdfGenerated, setPdfGenerated] = useState(false);
   const [pdfFailed, setPdfFailed] = useState(false);
   const [alertMessage, setAlertMessage] = useState(null);
   const [showAlert, setShowAlert] = useState(false);
+  const [shareNotice, setShareNotice] = useState(null);
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [mode, setMode] = useState(isMobile ? "scroll" : "presentation");
   const [flashSide, setFlashSide] = useState(null);
@@ -559,6 +572,10 @@ export default function MyModal({
       const sessionId = await createLiveSession(_id, token);
       navigate(`/session/${sessionId}`);
     } catch (error) {
+      if (error.status === 401) {
+        expireSession(token);
+        return;
+      }
       setAlertMessage(error.message || "Failed to create live session.");
       setShowAlert(true);
     } finally {
@@ -595,6 +612,26 @@ export default function MyModal({
       setTimeout(() => setShowAlert(false), 3000);
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handleShare = async (event) => {
+    event.stopPropagation();
+
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: engTitle, url: shareUrl });
+        return;
+      } catch (error) {
+        if (error.name === "AbortError") return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setShareNotice({ type: "success", message: "Link copied." });
+    } catch {
+      setShareNotice({ type: "error", message: "Couldn’t copy the link. You can copy it from the address bar." });
     }
   };
 
@@ -1316,6 +1353,12 @@ export default function MyModal({
             </>
           )}
         </div>
+        <SnackbarAlert
+          open={Boolean(shareNotice)}
+          onClose={() => setShareNotice(null)}
+          type={shareNotice?.type}
+          message={shareNotice?.message}
+        />
         <div className="modal-right-buttons">
           {isSessionMode && !isMobile && sessionMeta?.onCopyLink && (
             <Tooltip
@@ -1411,6 +1454,17 @@ export default function MyModal({
               </IconButton>
             </Tooltip>
           )}
+          {shareUrl && (
+            <Tooltip
+              title="Share nasheed"
+              placement="top"
+              slotProps={{ tooltip: { sx: { fontSize: "1.3rem" } } }}
+            >
+              <IconButton aria-label="Share nasheed" onClick={handleShare} sx={buttonStyles}>
+                <ShareOutlined fontSize="large" sx={{ color: "white" }} />
+              </IconButton>
+            </Tooltip>
+          )}
           <Tooltip
             placement="top"
             componentsProps={{
@@ -1426,7 +1480,7 @@ export default function MyModal({
             <IconButton
               sx={{
                 ...buttonStyles,
-                marginLeft: allowEdit || allowSlideshowManage ? "0" : "30px",
+                marginLeft: shareUrl || allowEdit || allowSlideshowManage ? "0" : "30px",
               }}
               onClick={handleCloseClick}
             >
@@ -1499,26 +1553,83 @@ export default function MyModal({
                 )}
               </div>
 
-              <div className="presentation-footer-bottom">
-                <div className="presentation-sync">
-                  {sessionMeta?.isOutOfSync && (
-                    <div className="sync-banner">
-                      <span>You are out of sync with the leader.</span>
-                      <button
-                        type="button"
-                        className="sync-banner-button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          sessionMeta?.onSyncToLeader?.();
-                        }}
-                      >
-                        <SyncOutlined fontSize="inherit" />
-                        Sync
-                      </button>
-                    </div>
-                  )}
+              {sessionMeta?.isOutOfSync && (
+                <div className="sync-banner">
+                  <span>You are out of sync with the leader.</span>
+                  <button
+                    type="button"
+                    className="sync-banner-button"
+                    onClick={() => sessionMeta?.onSyncToLeader?.()}
+                  >
+                    <SyncOutlined fontSize="inherit" />
+                    Sync
+                  </button>
                 </div>
+              )}
 
+              <div className="presentation-footer-bottom">
+                {totalScreens > 1 && !disablePresentationControls && (
+                  <div className="presentation-slider">
+                    {slideshowChapters.length > 1 && (
+                      <div className="presentation-chapters" role="group" aria-label="Slideshow chapters">
+                        {slideshowChapters.map(({ index, title }) => (
+                          <Tooltip
+                            key={index}
+                            title={title}
+                            placement="top"
+                            arrow
+                            slotProps={{
+                              tooltip: {
+                                sx: {
+                                  fontSize: "1.5rem",
+                                  lineHeight: 1.4,
+                                  px: 1.5,
+                                  py: 0.75,
+                                  overflowWrap: "anywhere",
+                                },
+                              },
+                            }}
+                          >
+                            <button
+                              type="button"
+                              className="presentation-chapter"
+                              aria-label={`${title}, slide ${index + 1}`}
+                              style={{ left: `${(index / (totalScreens - 1)) * 100}%` }}
+                              onClick={() => {
+                                if (index !== currentIndex) updatePresentationIndex(index);
+                              }}
+                            />
+                          </Tooltip>
+                        ))}
+                      </div>
+                    )}
+                    <Slider
+                      aria-label="Go to slide"
+                      getAriaValueText={(slide) => `${slide} of ${totalScreens}`}
+                      min={1}
+                      max={totalScreens}
+                      value={previewSlide ?? Math.min(currentScreen, totalScreens)}
+                      valueLabelDisplay="auto"
+                      onChange={(_, slide) => setPreviewSlide(slide)}
+                      onChangeCommitted={(_, slide) => {
+                        setPreviewSlide(null);
+                        const nextIndex = (slide - 1) * slideStep;
+                        if (nextIndex !== currentIndex) updatePresentationIndex(nextIndex);
+                      }}
+                      onTouchCancel={() => setPreviewSlide(null)}
+                      onKeyDown={(event) => {
+                        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                          event.stopPropagation();
+                        }
+                      }}
+                      sx={{
+                        color: "#e4c878",
+                        display: "block",
+                        "& .MuiSlider-valueLabel": { fontSize: "1.5rem" },
+                      }}
+                    />
+                  </div>
+                )}
                 <div className="slide-number">
                   {slideNumber(currentScreen, totalScreens)}
                 </div>

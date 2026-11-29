@@ -20,7 +20,7 @@ import { baseURL } from "../utils/constants";
 
 const CreateSession = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, expireSession } = useAuth();
   const token = localStorage.getItem("token");
   const [loading, setLoading] = useState(true);
   const [creatingId, setCreatingId] = useState(null);
@@ -74,6 +74,10 @@ const CreateSession = () => {
       const sessionId = await createLiveSession(slideshowId, token);
       navigate(`/session/${sessionId}`);
     } catch (error) {
+      if (error.status === 401) {
+        expireSession(token);
+        return;
+      }
       setAlert({
         type: "error",
         message: error.message || "Failed to create live session.",
@@ -96,7 +100,20 @@ const CreateSession = () => {
         url="https://dhikrpedia.com/create/session"
         type="website"
       />
-      <Container maxWidth="lg" sx={{ py: 4 }}>
+      <Container
+        maxWidth="lg"
+        sx={{
+          py: 4,
+          "& .MuiTypography-h4": { fontSize: "2.4rem", fontWeight: 700 },
+          "& .MuiTypography-h6": { fontSize: "1.8rem", fontWeight: 650 },
+          "& .MuiTypography-body1, & .MuiAlert-message": { fontSize: "1.5rem" },
+          "& .MuiButton-root": {
+            fontSize: "1.4rem",
+            minHeight: 44,
+            textTransform: "none",
+          },
+        }}
+      >
         <SnackbarAlert
           open={showAlert}
           onClose={() => setShowAlert(false)}
@@ -109,7 +126,7 @@ const CreateSession = () => {
               New live session
             </Typography>
             <Typography
-              sx={{ textAlign: "left", color: "text.secondary", fontSize: "1.1rem" }}
+              sx={{ textAlign: "left", color: "text.secondary" }}
             >
               Pick one of your slideshows and we&apos;ll create a session that
               keeps everyone synchronized to your presentation.

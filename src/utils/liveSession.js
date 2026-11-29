@@ -9,6 +9,9 @@ export async function createLiveSession(slideshowId, token) {
     },
     body: JSON.stringify({ slideshowId }),
   });
+  if (response.status === 401) {
+    throw Object.assign(new Error("Sign-in expired."), { status: 401 });
+  }
   const data = await response.json();
 
   if (!response.ok) {

@@ -1,31 +1,73 @@
-import { useEffect, useState } from "react";
-import { Box, Tab, Tabs } from "@mui/material";
+import { useEffect, useRef, useState } from "react";
+import { useGoogleLogin } from "@react-oauth/google";
+import { Link, useHref, useLocation, useNavigate } from "react-router-dom";
+import { Box, ButtonBase, Tab, Tabs, Typography } from "@mui/material";
 import Loader from "../components/Loader.js";
 import MyModal from "../components/Modal.js";
-import NasheedBoard from "../components/NasheedBoard.js";
+import NasheedBoard, { nasheedCardHoverSx } from "../components/NasheedBoard.js";
 import Searchbar from "../components/Searchbar.js";
 import { baseURL } from "../utils/constants.js";
 import { useAuth } from "../components/AuthContext.js";
 import SeoHelmet from "../components/SeoHelmet.js";
 import {
   alphabetize,
+  handleGoogleLogin,
   removeDiacritics,
   SnackbarAlert,
 } from "../utils/helperFunctions.js";
 import { buildSlideshowModalData } from "../utils/slideshowHelpers.js";
 
 const Home = () => {
-  const { user } = useAuth();
+  const navigate = useNavigate();
+  const { search, hash } = useLocation();
+  const homeHref = useHref("/");
+  const { user, loggedIn, setLoggedIn, setUser } = useAuth();
   const [loading, setLoading] = useState(true);
-  const [nasheeds, setNasheeds] = useState([]);
+  const [nasheeds, setNasheeds] = useState(null);
   const [filteredNasheeds, setFilteredNasheeds] = useState([]);
   const [slideshows, setSlideshows] = useState([]);
   const [filteredSlideshows, setFilteredSlideshows] = useState([]);
   const [activeTab, setActiveTab] = useState("nasheeds");
-  const [nasheedId, setNasheedId] = useState(0);
-  const [isOpen, setIsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [localSelection, setLocalSelection] = useState(null);
   const [showAlert, setShowAlert] = useState(false);
   const [alertMessage, setAlertMessage] = useState(null);
+
+  const isNasheedTab = activeTab === "nasheeds";
+  const results = isNasheedTab ? filteredNasheeds : filteredSlideshows;
+  const sharedNasheedKey = new URLSearchParams(search).get("nasheed");
+  const selectedNasheed = sharedNasheedKey
+    ? nasheeds?.find(({ slug, _id }) => slug === sharedNasheedKey || _id === sharedNasheedKey)
+    : localSelection;
+  const shareUrl = sharedNasheedKey && selectedNasheed?.isPublic
+    ? new URL(
+        `${homeHref}?${new URLSearchParams({ nasheed: sharedNasheedKey })}`,
+        window.location.origin,
+      ).href
+    : null;
+  const slideshowEmptyMessage = loggedIn && slideshows.length === 0 && !searchQuery.trim()
+    ? "You don’t have any slideshows yet"
+    : "No slideshows found";
+  const createPath = isNasheedTab ? "/create/nasheed" : "/create/slideshow";
+  const signInDestination = useRef(null);
+
+  const showSignInError = () => {
+    setAlertMessage("Couldn’t sign in. Try again.");
+    setShowAlert(true);
+  };
+
+  const loginToCreate = useGoogleLogin({
+    flow: "auth-code",
+    onSuccess: async ({ code }) => {
+      const destination = signInDestination.current;
+      if (await handleGoogleLogin(code, setLoggedIn, setUser)) {
+        if (destination) navigate(destination);
+      } else {
+        showSignInError();
+      }
+    },
+    onError: showSignInError,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -124,24 +166,43 @@ const Home = () => {
   }, [user?.id]);
 
   const handleSearch = (search) => {
-    const regexString = `.*${search}.*`;
-    const regex = new RegExp(regexString, "gi");
-    const filteredNasheedList = nasheeds.filter((nasheed) =>
-      removeDiacritics(nasheed.engTitle).match(regex),
+    setSearchQuery(search);
+    const query = removeDiacritics(search).toLowerCase();
+    const filteredNasheedList = (nasheeds ?? []).filter((nasheed) =>
+      removeDiacritics(nasheed.engTitle).toLowerCase().includes(query),
     );
     const filteredSlideshowList = slideshows.filter((slideshow) =>
-      removeDiacritics(slideshow.engTitle).match(regex),
+      removeDiacritics(slideshow.engTitle).toLowerCase().includes(query),
     );
     setFilteredNasheeds(filteredNasheedList);
     setFilteredSlideshows(filteredSlideshowList);
   };
 
-  const handleClick = (index) => () => {
-    setNasheedId(index);
-    setIsOpen(true);
+  const updateNasheedParam = (key) => {
+    const params = new URLSearchParams(search);
+    if (key) {
+      params.set("nasheed", key);
+    } else {
+      params.delete("nasheed");
+    }
+    navigate({ search: params.toString(), hash }, { replace: true });
   };
+
+  const handleClick = (index) => () => {
+    const selected = results[index];
+    const key = selected.slug || selected._id;
+    if (isNasheedTab && key) {
+      setLocalSelection(null);
+      updateNasheedParam(key);
+    } else {
+      setLocalSelection(selected);
+      if (sharedNasheedKey) updateNasheedParam(null);
+    }
+  };
+
   const handleClose = () => {
-    setIsOpen(false);
+    setLocalSelection(null);
+    if (sharedNasheedKey) updateNasheedParam(null);
   };
 
   const handleSlideshowDeleted = (deletedId) => {
@@ -151,7 +212,7 @@ const Home = () => {
     setFilteredSlideshows((prev) =>
       prev.filter((slideshow) => slideshow._id !== deletedId),
     );
-    setIsOpen(false);
+    handleClose();
   };
 
   return (
@@ -235,24 +296,61 @@ const Home = () => {
             }
           />
 
-          <NasheedBoard
-            nasheeds={
-              activeTab === "nasheeds" ? filteredNasheeds : filteredSlideshows
-            }
-            onClick={handleClick}
-          />
+          {nasheeds && results.length === 0 ? (
+            <ButtonBase
+              {...(loggedIn
+                ? { component: Link, to: createPath }
+                : {
+                    onClick: () => {
+                      signInDestination.current = createPath;
+                      loginToCreate();
+                    },
+                  })}
+              aria-labelledby="empty-results-action"
+              sx={{
+                ...nasheedCardHoverSx,
+                display: "flex",
+                flexDirection: "column",
+                width: "fit-content",
+                maxWidth: "100%",
+                mx: "auto",
+                mt: 2,
+                px: 3,
+                py: 2,
+                borderRadius: 2,
+                backgroundColor: "rgba(255,255,255,0.92)",
+                color: "#1f2a44",
+                "&.Mui-focusVisible": { outline: "2px solid #1f4b99", outlineOffset: 2 },
+              }}
+            >
+              <Typography component="span" sx={{ fontSize: "1.6rem" }} role="status">
+                {isNasheedTab ? "No nasheeds found" : slideshowEmptyMessage}
+              </Typography>
+              <Typography
+                id="empty-results-action"
+                component="span"
+                sx={{ color: "primary.main", fontSize: "1.4rem", fontWeight: 500, mt: 0.5 }}
+              >
+                {isNasheedTab
+                  ? (loggedIn ? "Add a new nasheed" : "Sign in to add a nasheed")
+                  : (loggedIn ? "Create a slideshow" : "Sign in to create a slideshow")}
+              </Typography>
+            </ButtonBase>
+          ) : (
+            <NasheedBoard
+              nasheeds={results}
+              onClick={handleClick}
+            />
+          )}
         </>
       )}
-      {isOpen && (
+      {selectedNasheed && (
         <MyModal
-          open={isOpen}
+          open
           onClose={handleClose}
           onSlideshowDeleted={handleSlideshowDeleted}
-          nasheed={
-            activeTab === "nasheeds"
-              ? filteredNasheeds[nasheedId]
-              : filteredSlideshows[nasheedId]
-          }
+          nasheed={selectedNasheed}
+          shareUrl={shareUrl}
         />
       )}
     </div>

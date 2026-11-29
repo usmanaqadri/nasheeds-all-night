@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import HeaderMenu from "./HeaderMenu";
-import { GoogleOAuthProvider } from "@react-oauth/google";
 
 function Header({ isHome }) {
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
@@ -44,9 +43,7 @@ function Header({ isHome }) {
         </h1>
       </div>
       <div style={{ flex: 1, display: "flex", justifyContent: "flex-end" }}>
-        <GoogleOAuthProvider clientId={process.env.REACT_APP_GOOGLE_CLIENT_ID}>
-          <HeaderMenu isHome={isHome} />
-        </GoogleOAuthProvider>
+        <HeaderMenu isHome={isHome} />
       </div>
     </div>
   );

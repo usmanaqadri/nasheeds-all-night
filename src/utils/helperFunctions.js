@@ -83,16 +83,19 @@ export const handleGoogleLogin = async (code, setLoggedIn, setUser) => {
 
     const data = await res.json();
 
-    if (res.ok) {
-      localStorage.setItem("token", data.token);
-      setLoggedIn(true);
-    } else {
+    if (!res.ok) {
       console.log("login failed: ", data.message);
+      return false;
     }
 
-    setUser(jwtDecode(data.token));
+    const user = jwtDecode(data.token);
+    localStorage.setItem("token", data.token);
+    setUser(user);
+    setLoggedIn(true);
+    return true;
   } catch (error) {
     console.log("network error: ", error);
+    return false;
   }
 };
 

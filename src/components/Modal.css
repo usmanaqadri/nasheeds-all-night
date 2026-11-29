@@ -227,14 +227,15 @@
   overflow-y: auto;
   overflow-x: hidden;
   padding: 0 0.5rem;
-  font-size: 1.1rem;
-  line-height: 1.35;
+  font-size: clamp(1.6rem, 1.3vw, 2rem);
+  font-weight: 600;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 .presentation-footnotes:empty { display: none; }
 .presentation-footnote-list { font-size: inherit; line-height: inherit; }
 .presentation-footnote-list > div { margin-bottom: 0.35rem; }
-.presentation-footnote-list sup { font-size: 0.7em; vertical-align: super; margin-right: 0.15rem; }
+.presentation-footnote-list sup { color: #e4c878; font-size: 0.8em; vertical-align: super; margin-right: 0.25rem; }
 .presentation-footer-bottom {
   display: flex;
   align-items: center;
@@ -242,7 +243,43 @@
   gap: 0.5rem;
   min-height: 2.5rem;
 }
-.presentation-sync { flex: 1 1 auto; min-width: 0; }
+.presentation-slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 0.8rem;
+}
+.presentation-chapters {
+  position: relative;
+  height: 1.6rem;
+}
+.presentation-chapter {
+  position: absolute;
+  width: 1.6rem;
+  height: 1.6rem;
+  top: 0;
+  transform: translateX(-50%);
+  padding: 0;
+  border: 0;
+  border-radius: 0.3rem;
+  color: #e4c878;
+  background: transparent;
+  cursor: pointer;
+}
+.presentation-chapter::after {
+  content: "";
+  display: block;
+  width: 0.7rem;
+  height: 0.9rem;
+  margin: auto;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+}
+.presentation-chapter:hover,
+.presentation-chapter:focus-visible {
+  z-index: 1;
+  color: white;
+  background: rgba(255, 255, 255, 0.18);
+}
 .slide-number {
   position: absolute !important;
   right: 10px;
@@ -255,7 +292,7 @@
 .presentation-footer .slide-number {
   position: static !important;
   flex: 0 0 auto;
-  margin: 0;
+  margin: 0 0 0 auto;
   padding: 0.25rem;
   font-size: 1.5rem;
   white-space: nowrap;
@@ -361,7 +398,7 @@
     line-height: 2.4;
   }
   .presentation-body .engText { font-size: clamp(1.5rem, 5.4vw, 2rem); line-height: 1.35; }
-  .presentation-footnotes { max-height: 20dvh; padding: 0.25rem; font-size: 1rem; line-height: 1.3; }
+  .presentation-footnotes { max-height: 20dvh; padding: 0.25rem; }
   .presentation-footer-bottom { min-height: 2rem; }
   .presentation-footer .slide-number { font-size: 0.95rem; }
   .sync-banner {
