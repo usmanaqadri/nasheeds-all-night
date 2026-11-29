@@ -331,12 +331,7 @@ export default function MyModal({
 
   const handleUserKeyPress = useCallback(
     (e) => {
-      if (disablePresentationControls) {
-        if (e.code === "Escape") {
-          handleSessionAwareCloseRequest();
-        }
-        return;
-      }
+      if (disablePresentationControls || showSessionExitDialog || showDeleteDialog) return;
 
       if (e.code === "ArrowLeft") {
         e.preventDefault();
@@ -365,14 +360,12 @@ export default function MyModal({
         setTimeout(() => setFlashSide(null), 800);
       }
 
-      if (e.code === "Escape") {
-        handleSessionAwareCloseRequest();
-        updatePresentationIndex(0);
-      }
     },
     [
       currentIndex,
       disablePresentationControls,
+      showSessionExitDialog,
+      showDeleteDialog,
       slideStep,
       isV2,
       slides.length,
@@ -1144,7 +1137,7 @@ export default function MyModal({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={handleSessionAwareCloseRequest}
       onClick={mode === "presentation" ? handleClick : () => { }}
       aria-labelledby="modal-modal-title"
       aria-describedby="modal-modal-description"
@@ -1176,13 +1169,27 @@ export default function MyModal({
           open={showSessionExitDialog}
           onClose={() => setShowSessionExitDialog(false)}
           onClick={(e) => e.stopPropagation()}
+          fullWidth
+          maxWidth="xs"
+          aria-labelledby="session-exit-title"
         >
-          <DialogTitle>
+          <DialogTitle id="session-exit-title" sx={{ fontSize: "1.8rem", lineHeight: 1.4 }}>
             {sessionMeta?.isLeader
               ? "Are you sure you want to end the session?"
               : "Are you sure you want to leave the session?"}
           </DialogTitle>
-          <DialogActions sx={{ px: 3, pb: 2 }}>
+          <DialogActions
+            sx={{
+              px: 3,
+              pb: 3,
+              "& .MuiButton-root": {
+                fontSize: "1.6rem",
+                minHeight: 44,
+                px: 2,
+                textTransform: "none",
+              },
+            }}
+          >
             <Button
               onClick={() => setShowSessionExitDialog(false)}
               color="inherit"
