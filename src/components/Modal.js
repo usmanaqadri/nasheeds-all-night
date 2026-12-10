@@ -951,8 +951,70 @@ export default function MyModal({
     return languages.includes("ur");
   };
 
+  const renderPerformanceIntro = () => {
+    if (!performance) return null;
+
+    const totalSeconds = Math.floor(
+      (performance.durationMs || 0) / 1000
+    );
+
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+
+    const duration = `${minutes}:${String(seconds).padStart(2, "0")}`;
+
+    return (
+      <div className="performance-intro">
+        <div className="performance-intro-label">
+          Nasheed Performance
+        </div>
+
+        <div className="performance-intro-title">
+          {performance.title}
+        </div>
+
+        <div className="performance-intro-divider">
+          <span />
+          <span className="performance-intro-diamond" />
+          <span />
+        </div>
+
+        {performance.performer?.trim() && (
+          <div className="performance-intro-artist">
+            <div className="performance-intro-artist-label">
+              Performed by
+            </div>
+
+            <div className="performance-intro-artist-name">
+              {performance.performer}
+            </div>
+          </div>
+        )}
+
+        {performance.description?.trim() && (
+          <div className="performance-intro-description">
+            {performance.description}
+          </div>
+        )}
+
+        {performance.durationMs > 0 && (
+          <div className="performance-intro-duration">
+            Duration: {duration}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const renderV2Slide = (slide, slideIndex) => {
     if (!slide) return null;
+
+    if (
+      isSyncedPerformance &&
+      slide?.cueIndex === -1
+    ) {
+      return renderPerformanceIntro();
+    }
 
     return slide.lines.map((line, index) => (
       <div className="paragraph" key={`${line._id}-${index}`}>
@@ -1989,11 +2051,10 @@ export default function MyModal({
                           aria-current={isCurrent ? "true" : undefined}
                         >
                           {isSyncedPerformance &&
-                            slide.lines.length === 0 && (
+                            slide.lines.length === 0 &&
+                            slide.cueIndex !== -1 && (
                               <div className="performance-reading-interlude">
-                                {slide.cueIndex === -1
-                                  ? "Introduction"
-                                  : "Interlude"}
+                                Interlude
                               </div>
                             )}
 

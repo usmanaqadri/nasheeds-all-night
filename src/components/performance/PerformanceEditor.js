@@ -34,6 +34,7 @@ import {
     getPerformanceAudioUrl,
     updatePerformance,
 } from "../../utils/performanceApi";
+import PerformanceWaveform from "./PerformanceWaveform";
 
 const formatTime = (ms) => {
     const value = Math.max(0, Math.round(ms));
@@ -273,6 +274,53 @@ export default function PerformanceEditor({
         }
     };
 
+    const moveCue = (oldStartMs, newStartMs) => {
+        if (oldStartMs === newStartMs) return true;
+
+        if (
+            newStartMs < 0 ||
+            newStartMs >= durationMs
+        ) {
+            return false;
+        }
+
+        const duplicate = cues.some(
+            (cue) =>
+                cue.startMs === newStartMs &&
+                cue.startMs !== oldStartMs
+        );
+
+        if (duplicate) {
+            setMessage({
+                type: "error",
+                text: "A cue already exists at this timestamp.",
+            });
+
+            return false;
+        }
+
+        setCues((previous) =>
+            previous
+                .map((cue) =>
+                    cue.startMs === oldStartMs
+                        ? {
+                            ...cue,
+                            startMs: newStartMs,
+                        }
+                        : cue
+                )
+                .sort((a, b) => a.startMs - b.startMs)
+        );
+
+        if (editingCue === oldStartMs) {
+            setEditingCue(newStartMs);
+        }
+
+        setMessage(null);
+
+        return true;
+    };
+
     const saveCues = async () => {
         if (!durationMs) return;
 
@@ -325,7 +373,10 @@ export default function PerformanceEditor({
             if (
                 event.ctrlKey ||
                 event.metaKey ||
-                (event.altKey && event.code !== "Enter")
+                (
+                    event.altKey &&
+                    !["Enter", "ArrowLeft", "ArrowRight"].includes(event.code)
+                )
             ) {
                 return;
             }
@@ -354,12 +405,28 @@ export default function PerformanceEditor({
 
                 case "ArrowLeft":
                     event.preventDefault();
-                    seekBy(event.shiftKey ? -100 : -5000);
+
+                    seekBy(
+                        event.altKey
+                            ? -10
+                            : event.shiftKey
+                                ? -100
+                                : -5000
+                    );
+
                     break;
 
                 case "ArrowRight":
                     event.preventDefault();
-                    seekBy(event.shiftKey ? 100 : 5000);
+
+                    seekBy(
+                        event.altKey
+                            ? 10
+                            : event.shiftKey
+                                ? 100
+                                : 5000
+                    );
+
                     break;
 
                 case "ArrowUp":
@@ -452,6 +519,12 @@ export default function PerformanceEditor({
             {/* Playback controls */}
             <Paper variant="outlined" sx={{ p: 2 }}>
                 <Stack spacing={1}>
+                    <PerformanceWaveform
+                        audioRef={audioRef}
+                        audioUrl={audioUrl}
+                        cues={cues}
+                        onCueMove={moveCue}
+                    />
                     <Stack
                         direction="row"
                         spacing={2}
@@ -513,17 +586,26 @@ export default function PerformanceEditor({
                         direction="row"
                         spacing={1}
                         justifyContent="center"
+                        flexWrap="wrap"
                     >
                         <Button onClick={() => seekBy(-5000)}>
                             −5s
                         </Button>
 
                         <Button onClick={() => seekBy(-100)}>
-                            −0.1s
+                            −100ms
+                        </Button>
+
+                        <Button onClick={() => seekBy(-10)}>
+                            −10ms
+                        </Button>
+
+                        <Button onClick={() => seekBy(10)}>
+                            +10ms
                         </Button>
 
                         <Button onClick={() => seekBy(100)}>
-                            +0.1s
+                            +100ms
                         </Button>
 
                         <Button onClick={() => seekBy(5000)}>
