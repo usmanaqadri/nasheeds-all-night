@@ -1,5 +1,5 @@
 /* eslint-disable no-unused-vars */
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   Box,
   Modal,
@@ -26,6 +26,9 @@ import {
   LinkOutlined,
   ShareOutlined,
   SyncOutlined,
+  PlayArrow,
+  Pause,
+  MyLocation,
 } from "@mui/icons-material";
 import "./Modal.css";
 import { generatePDF } from "../utils/generatePDF";
@@ -37,6 +40,8 @@ import { baseURL } from "../utils/constants";
 import { getNasheedSlides } from "../utils/nasheedSlides";
 import { sanitizeArabic } from "../utils/sanitizeArabic";
 import FormattedLine from "./FormattedLine";
+import usePerformance from "../hooks/usePerformance";
+import { getPerformanceSlides } from "../utils/performanceSlides";
 
 const buildSlideshowScreens = (sections = []) => {
   const screens = [];
@@ -123,9 +128,10 @@ export default function MyModal({
   );
   const isSlideBased = isV2 || isSlideshow;
 
-  const slides = useMemo(() => getNasheedSlides(nasheed), [nasheed]);
-
-  const totalScreens = isSlideshow ? slideshowScreens.length : slides.length;
+  const defaultSlides = useMemo(
+    () => getNasheedSlides(nasheed),
+    [nasheed]
+  );
   const {
     arab = [],
     arabTitle,
@@ -137,6 +143,47 @@ export default function MyModal({
   } = nasheed;
   const isSessionMode = Boolean(sessionMeta);
   const token = localStorage.getItem("token");
+  console.log("Performance hook inputs:", {
+    nasheedId: _id,
+    open,
+    isV2,
+    schemaVersion: nasheed?.schemaVersion,
+    isSlideshow,
+    isSessionMode,
+    hasToken: Boolean(token),
+    enabled: open && isV2 && !isSlideshow && !isSessionMode,
+  });
+  const {
+    performance,
+    isActive: isPerformanceActive,
+    isPlaying,
+    activeCueIndex,
+    togglePlayback,
+    seekToCue,
+    seekToTime,
+    finish: finishPerformance,
+    stop: stopPerformance,
+    error: performanceError,
+  } = usePerformance({
+    nasheedId: _id,
+    enabled: open && isV2 && !isSlideshow && !isSessionMode,
+    token,
+  });
+  const performanceSlides = useMemo(
+    () => getPerformanceSlides(nasheed, performance),
+    [nasheed, performance]
+  );
+
+  const isSyncedPerformance =
+    isPerformanceActive && performanceSlides.length > 0;
+
+  const slides = isSyncedPerformance
+    ? performanceSlides
+    : defaultSlides;
+
+  const totalScreens = isSlideshow
+    ? slideshowScreens.length
+    : slides.length;
   const engWFootnote = [...eng];
   const [counter, setCounter] = useState(0);
   const [previewSlide, setPreviewSlide] = useState(null);
@@ -148,6 +195,10 @@ export default function MyModal({
   const [shareNotice, setShareNotice] = useState(null);
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [mode, setMode] = useState(isMobile ? "scroll" : "presentation");
+  const [autoFollow, setAutoFollow] = useState(true);
+  const readingContainerRef = useRef(null);
+  const readingSlideRefs = useRef({});
+  const touchStartRef = useRef(null);
   const [flashSide, setFlashSide] = useState(null);
   const [openFootnote, setOpenFootnote] = useState(null);
   const [anchorEl, setAnchorEl] = useState(null);
@@ -157,8 +208,168 @@ export default function MyModal({
   const [showSessionExitDialog, setShowSessionExitDialog] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [startingSession, setStartingSession] = useState(false);
-  const currentIndex =
-    typeof presentationIndex === "number" ? presentationIndex : counter;
+  const performanceIndex = useMemo(() => {
+    if (!isSyncedPerformance) return 0;
+
+    if (activeCueIndex >= performance.cues.length) {
+      return performanceSlides.length;
+    }
+
+    const index = performanceSlides.findIndex(
+      (slide) => slide.cueIndex === activeCueIndex
+    );
+
+    return Math.max(0, index);
+  }, [
+    isSyncedPerformance,
+    activeCueIndex,
+    performance,
+    performanceSlides,
+  ]);
+  const scrollToPerformanceSlide = useCallback(
+    (index, behavior = "smooth") => {
+      const container = readingContainerRef.current;
+      const slide = readingSlideRefs.current[index];
+
+      if (!container || !slide) return;
+
+      const containerRect = container.getBoundingClientRect();
+      const slideRect = slide.getBoundingClientRect();
+
+      const targetTop =
+        container.scrollTop +
+        slideRect.top -
+        containerRect.top -
+        (container.clientHeight - slideRect.height) / 2;
+
+      container.scrollTo({
+        top: Math.max(0, targetTop),
+        behavior,
+      });
+    },
+    []
+  );
+
+  const suspendAutoFollow = useCallback(() => {
+    if (!isSyncedPerformance) return;
+
+    setAutoFollow(false);
+
+    // Cancel any smooth scrolling currently in progress.
+    const container = readingContainerRef.current;
+
+    if (container) {
+      container.scrollTo({
+        top: container.scrollTop,
+        behavior: "instant",
+      });
+    }
+  }, [isSyncedPerformance]);
+
+  const resumeAutoFollow = useCallback(() => {
+    setAutoFollow(true);
+
+    scrollToPerformanceSlide(performanceIndex);
+  }, [performanceIndex, scrollToPerformanceSlide]);
+
+  useEffect(() => {
+    if (
+      !open ||
+      mode !== "scroll" ||
+      !isSyncedPerformance ||
+      !autoFollow ||
+      !isPlaying
+    ) {
+      return;
+    }
+
+    if (performanceIndex >= performanceSlides.length) {
+      return;
+    }
+
+    scrollToPerformanceSlide(performanceIndex);
+  }, [
+    open,
+    mode,
+    isSyncedPerformance,
+    autoFollow,
+    isPlaying,
+    performanceIndex,
+    performanceSlides.length,
+    scrollToPerformanceSlide,
+  ]);
+
+  useEffect(() => {
+    setAutoFollow(true);
+  }, [open, _id]);
+
+  const handleReadingTouchStart = (event) => {
+    touchStartRef.current = event.touches[0]?.clientY;
+  };
+
+  const handleReadingTouchMove = (event) => {
+    if (touchStartRef.current == null) return;
+
+    const currentY = event.touches[0]?.clientY;
+
+    if (currentY == null) return;
+
+    if (Math.abs(currentY - touchStartRef.current) > 8) {
+      suspendAutoFollow();
+      touchStartRef.current = null;
+    }
+  };
+
+  const handleReadingKeyDown = (event) => {
+    const scrollKeys = [
+      "ArrowUp",
+      "ArrowDown",
+      "PageUp",
+      "PageDown",
+      "Home",
+      "End",
+      " ",
+    ];
+
+    if (
+      event.target.closest(
+        "button, input, textarea, select, a, [contenteditable='true']"
+      )
+    ) {
+      return;
+    }
+
+    if (scrollKeys.includes(event.key)) {
+      suspendAutoFollow();
+    }
+  };
+
+  const handleReadingPointerDown = (event) => {
+    if (event.pointerType !== "mouse") return;
+
+    const container = readingContainerRef.current;
+
+    if (!container) return;
+
+    const rect = container.getBoundingClientRect();
+
+    const scrollbarWidth =
+      container.offsetWidth - container.clientWidth;
+
+    const clickedScrollbar =
+      scrollbarWidth > 0 &&
+      event.clientX >= rect.right - scrollbarWidth;
+
+    if (clickedScrollbar) {
+      suspendAutoFollow();
+    }
+  };
+
+  const currentIndex = isSyncedPerformance
+    ? performanceIndex
+    : typeof presentationIndex === "number"
+      ? presentationIndex
+      : counter;
   const slideStep = isSlideBased ? 1 : 2;
 
   const currentSlideIndex = isSlideBased
@@ -311,13 +522,35 @@ export default function MyModal({
 
   const updatePresentationIndex = useCallback(
     (nextIndex) => {
+      if (isSyncedPerformance) {
+        if (nextIndex >= performanceSlides.length) {
+          finishPerformance();
+          return;
+        }
+
+        const slide = performanceSlides[nextIndex];
+
+        if (slide) {
+          seekToTime(slide.startMs);
+        }
+
+        return;
+      }
+
       if (typeof presentationIndex === "number") {
         onPresentationIndexChange?.(nextIndex);
       } else {
         setCounter(nextIndex);
       }
     },
-    [onPresentationIndexChange, presentationIndex, slideStep, lastIndex],
+    [
+      isSyncedPerformance,
+      performanceSlides,
+      seekToTime,
+      finishPerformance,
+      presentationIndex,
+      onPresentationIndexChange,
+    ]
   );
 
   const handleSessionAwareCloseRequest = useCallback(() => {
@@ -374,6 +607,13 @@ export default function MyModal({
       updatePresentationIndex,
     ],
   );
+
+  useEffect(() => {
+    if (performanceError) {
+      setAlertMessage(performanceError);
+      setShowAlert(true);
+    }
+  }, [performanceError]);
 
   useEffect(() => {
     if (mode === "presentation") {
@@ -1208,6 +1448,48 @@ export default function MyModal({
         {flashSide === "left" && <div className="flash-overlay left-flash" />}
         {flashSide === "right" && <div className="flash-overlay right-flash" />}
         <div className="modal-left-buttons">
+          {performance && (
+            <Tooltip
+              placement="top"
+              title={
+                isPlaying
+                  ? "Pause performance"
+                  : `Play — ${performance.performer || performance.title}`
+              }
+              componentsProps={{
+                tooltip: {
+                  sx: {
+                    fontSize: "12px",
+                    padding: "5px 10px",
+                  },
+                },
+              }}
+            >
+              <IconButton
+                aria-label={isPlaying ? "Pause performance" : "Play performance"}
+                sx={{
+                  ...buttonStyles,
+                  color: isPlaying ? "#e4c878" : "white",
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+
+                  if (!isPerformanceActive) {
+                    setCounter(0);
+                    setAutoFollow(true);
+                  }
+
+                  togglePlayback();
+                }}
+              >
+                {isPlaying ? (
+                  <Pause fontSize="large" />
+                ) : (
+                  <PlayArrow fontSize="large" />
+                )}
+              </IconButton>
+            </Tooltip>
+          )}
           {canStartSession && (
             <Tooltip
               placement="top"
@@ -1653,18 +1935,86 @@ export default function MyModal({
               footnotes={activeFootnotes}
             />
             <div
-              style={{ backgroundColor: "inherit", margin: "0 auto" }}
-              className="text-container"
+              ref={readingContainerRef}
+              style={{
+                backgroundColor: "inherit",
+                margin: "0 auto",
+              }}
+              className={`text-container ${isSyncedPerformance ? "performance-reading" : ""
+                }`}
+              tabIndex={isSyncedPerformance ? 0 : undefined}
+              onWheel={suspendAutoFollow}
+              onTouchStart={handleReadingTouchStart}
+              onTouchMove={handleReadingTouchMove}
+              onTouchEnd={() => {
+                touchStartRef.current = null;
+              }}
+              onTouchCancel={() => {
+                touchStartRef.current = null;
+              }}
+              onKeyDown={handleReadingKeyDown}
+              onPointerDown={handleReadingPointerDown}
             >
-              <div style={{ border: "1px dotted white" }} className="body">
+              <div
+                style={{ border: "1px dotted white" }}
+                className="body"
+              >
                 {isSlideshow
                   ? renderSlideshowReading()
                   : isV2
-                    ? slides.map((slide, index) => (
-                      <div key={index} className="translation-container">
-                        {renderV2Slide(slide, index)}
-                      </div>
-                    ))
+                    ? slides.map((slide, index) => {
+                      const isCurrent =
+                        isSyncedPerformance &&
+                        index === performanceIndex;
+
+                      return (
+                        <div
+                          key={slide.key || index}
+                          ref={(element) => {
+                            if (element) {
+                              readingSlideRefs.current[index] = element;
+                            } else {
+                              delete readingSlideRefs.current[index];
+                            }
+                          }}
+                          className={[
+                            "translation-container",
+                            isSyncedPerformance
+                              ? "performance-reading-slide"
+                              : "",
+                            isCurrent
+                              ? "performance-reading-active"
+                              : "",
+                          ].filter(Boolean).join(" ")}
+                          aria-current={isCurrent ? "true" : undefined}
+                        >
+                          {isSyncedPerformance &&
+                            slide.lines.length === 0 && (
+                              <div className="performance-reading-interlude">
+                                {slide.cueIndex === -1
+                                  ? "Introduction"
+                                  : "Interlude"}
+                              </div>
+                            )}
+
+                          {renderV2Slide(slide, index)}
+
+                          {isSyncedPerformance && (
+                            <button
+                              type="button"
+                              className="performance-reading-seek"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                seekToTime(slide.startMs);
+                              }}
+                              aria-label={`Seek to performance slide ${index + 1}`}
+                            >
+                              <PlayArrow fontSize="inherit" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })
                     : nasheedText({
                       arab,
                       eng: engWFootnote,
@@ -1672,6 +2022,22 @@ export default function MyModal({
                     })}
               </div>
             </div>
+
+            {isSyncedPerformance &&
+              !autoFollow &&
+              performanceIndex < performanceSlides.length && (
+                <button
+                  type="button"
+                  className="performance-resume-following"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    resumeAutoFollow();
+                  }}
+                >
+                  <MyLocation fontSize="inherit" />
+                  Resume following
+                </button>
+              )}
           </>
         )}
       </Box>

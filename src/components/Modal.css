@@ -436,3 +436,157 @@
   .modal > .title { font-size: 1.1vw; }
   .modal .body { font-size: 2.4vw; }
 }
+
+/* ========================================
+   Synchronized performance reading mode
+   ======================================== */
+
+.modal .text-container.performance-reading {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-bottom: 5rem;
+}
+
+.modal .performance-reading:focus {
+  outline: none;
+}
+
+.modal .performance-reading:focus-visible {
+  outline: 1px solid rgba(228, 200, 120, 0.6);
+  outline-offset: -1px;
+}
+
+.modal .performance-reading .body {
+  justify-content: flex-start;
+  box-sizing: border-box;
+  border: none !important;
+}
+
+.modal .performance-reading-slide {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 1.5rem 2.5rem;
+  margin: 0.5rem 0;
+  border: 1px solid transparent;
+  border-radius: 0.8rem;
+  transition:
+    background-color 0.35s ease,
+    border-color 0.35s ease;
+}
+
+.modal .performance-reading-active {
+  background: rgba(228, 200, 120, 0.08);
+  border-color: rgba(228, 200, 120, 0.45);
+}
+
+.performance-reading-interlude {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 1.4rem;
+  font-style: italic;
+  padding: 1rem;
+  text-align: center;
+}
+
+/* Seek to a specific stanza */
+
+.performance-reading-seek {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.65rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e4c878;
+  font-size: 1.6rem;
+  cursor: pointer;
+  opacity: 0.45;
+  transition:
+    opacity 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.performance-reading-slide:hover
+.performance-reading-seek,
+.performance-reading-seek:focus-visible,
+.performance-reading-active
+.performance-reading-seek {
+  opacity: 1;
+}
+
+.performance-reading-seek:hover {
+  background: rgba(228, 200, 120, 0.18);
+}
+
+/* Floating resume-following button */
+
+.performance-resume-following {
+  position: absolute;
+  bottom: 1.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+
+  padding: 0.75rem 1.4rem;
+  border: 1px solid rgba(228, 200, 120, 0.65);
+  border-radius: 999px;
+
+  background: #e4c878;
+  color: #021d37;
+
+  font-family: inherit;
+  font-size: 1.5rem;
+  font-weight: 700;
+  white-space: nowrap;
+
+  cursor: pointer;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+  transition: background-color 0.2s ease;
+}
+
+.performance-resume-following:hover {
+  background: #f4dfa2;
+}
+
+.performance-resume-following:active {
+  transform: translateX(-50%) scale(0.97);
+}
+
+@media screen and (max-width: 850px) {
+  .modal .performance-reading-slide {
+    padding: 1rem 1.8rem;
+    margin: 0.35rem 0;
+  }
+
+  .performance-reading-seek {
+    top: 0.35rem;
+    right: 0.35rem;
+    width: 28px;
+    height: 28px;
+    opacity: 0.8;
+  }
+
+  .performance-resume-following {
+    bottom: 1rem;
+    font-size: 1.2rem;
+    padding: 0.65rem 1rem;
+  }
+}
