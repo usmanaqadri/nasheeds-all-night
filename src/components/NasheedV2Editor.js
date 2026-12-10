@@ -58,6 +58,7 @@ import FootnotedTranslation from "./FootnotedTranslation";
 import { MetadataEditor } from "./MetadataEditor";
 import { sanitizeArabic } from "../utils/sanitizeArabic";
 import FormattedLine from "./FormattedLine";
+import PerformanceManager from "./performance/PerformanceManager";
 
 const newId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(12)))
@@ -427,6 +428,8 @@ export default function NasheedV2Editor({ mode = "edit" }) {
   const [footnoteSelection, setFootnoteSelection] = useState(null);
   const [footnoteContent, setFootnoteContent] = useState("");
   const [footnoteDialogOpen, setFootnoteDialogOpen] = useState(false);
+  const [performanceManagerOpen, setPerformanceManagerOpen] =
+    useState(false);
 
   useEffect(() => {
     if (isCreating) return;
@@ -1308,9 +1311,23 @@ export default function NasheedV2Editor({ mode = "edit" }) {
           <aside className="v2-actions-sidebar">
             {!editing ? (
               canEdit && (
-                <Button variant="contained" onClick={() => setEditing(true)}>
-                  Edit
-                </Button>
+                <>
+                  <Button
+                    variant="contained"
+                    onClick={() => setEditing(true)}
+                  >
+                    Edit
+                  </Button>
+
+                  {!isCreating && nasheed?._id && (
+                    <Button
+                      variant="outlined"
+                      onClick={() => setPerformanceManagerOpen(true)}
+                    >
+                      Manage Performances
+                    </Button>
+                  )}
+                </>
               )
             ) : (
               <>
@@ -1346,6 +1363,13 @@ export default function NasheedV2Editor({ mode = "edit" }) {
           </aside>
         </div>
       </div>
+      {performanceManagerOpen && nasheed && (
+        <PerformanceManager
+          nasheed={nasheed}
+          open={performanceManagerOpen}
+          onClose={() => setPerformanceManagerOpen(false)}
+        />
+      )}
 
       <Dialog
         open={footnoteDialogOpen}

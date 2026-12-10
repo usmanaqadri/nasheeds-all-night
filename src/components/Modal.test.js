@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { AuthProvider } from "./AuthContext";
 import MyModal from "./Modal";
@@ -62,4 +62,40 @@ test("slideshow chapter markers jump to each item's first visible screen", () =>
   expect(screen.getByText("4 / 4")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Opening, slide 1" }));
   expect(screen.getByText("1 / 4")).toBeInTheDocument();
+});
+
+test.each([
+  [true, "end", "End session"],
+  [false, "leave", "Leave session"],
+])("Escape confirms the session exit (host: %s)", async (isLeader, action, buttonLabel) => {
+  const onClose = jest.fn();
+  const onPresentationIndexChange = jest.fn();
+  render(
+    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <AuthProvider>
+        <MyModal
+          open
+          onClose={onClose}
+          forcePresentationMode
+          presentationIndex={2}
+          onPresentationIndexChange={onPresentationIndexChange}
+          sessionMeta={{ isLeader }}
+          nasheed={{ engTitle: "Example nasheed", eng: ["First", "Second", "Third"] }}
+        />
+      </AuthProvider>
+    </MemoryRouter>,
+  );
+
+  fireEvent.keyDown(document.activeElement, { key: "Escape", code: "Escape" });
+
+  const dialog = screen.getByRole("dialog", {
+    name: `Are you sure you want to ${action} the session?`,
+  });
+  expect(dialog).toContainElement(screen.getByRole("button", { name: buttonLabel }));
+  expect(onClose).not.toHaveBeenCalled();
+  expect(onPresentationIndexChange).not.toHaveBeenCalled();
+
+  fireEvent.keyDown(document.activeElement, { key: "Escape", code: "Escape" });
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  expect(onClose).not.toHaveBeenCalled();
 });
