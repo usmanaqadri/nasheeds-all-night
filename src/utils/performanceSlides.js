@@ -31,15 +31,13 @@ export const getPerformanceSlides = (
 
     // Display an empty introductory slide until
     // the first recorded cue begins.
-    if (cues[0].startMs > 0) {
-        slides.unshift({
-            key: "performance-intro",
-            type: "performance",
-            cueIndex: -1,
-            startMs: 0,
-            lines: [],
-        });
-    }
+    slides.unshift({
+        key: "performance-intro",
+        type: "performance",
+        cueIndex: -1,
+        startMs: 0,
+        lines: [],
+    });
 
     return slides;
 };
