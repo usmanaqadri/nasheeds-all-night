@@ -53,10 +53,71 @@ export const getPerformance = async (id) => {
     return result.foundPerformance;
 };
 
-export const createPerformance = (data) =>
-    request("/create", {
+
+export const initiatePerformanceUpload = (data) =>
+    request("/upload/initiate", {
         method: "POST",
         body: JSON.stringify(data),
+    });
+
+export const completePerformanceUpload = (id) =>
+    request(`/${id}/upload/complete`, {
+        method: "POST",
+    });
+
+export const uploadPerformanceAudio = (
+    uploadUrl,
+    uploadHeaders,
+    file,
+    onProgress
+) =>
+    new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+
+        xhr.open("PUT", uploadUrl);
+
+        Object.entries(uploadHeaders).forEach(
+            ([key, value]) => {
+                xhr.setRequestHeader(key, value);
+            }
+        );
+
+        xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable) {
+                const percentage = Math.round(
+                    (event.loaded / event.total) * 100
+                );
+
+                onProgress?.(percentage);
+            }
+        };
+
+        xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+                resolve();
+            } else {
+                const error = new Error(
+                    `Audio upload failed (${xhr.status})`
+                );
+
+                error.status = xhr.status;
+                reject(error);
+            }
+        };
+
+        xhr.onerror = () => {
+            reject(
+                new Error(
+                    "Unable to upload audio. Check your network connection."
+                )
+            );
+        };
+
+        xhr.onabort = () => {
+            reject(new Error("Audio upload cancelled"));
+        };
+
+        xhr.send(file);
     });
 
 export const updatePerformance = (id, data) =>

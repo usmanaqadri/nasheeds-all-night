@@ -14,11 +14,12 @@ import {
     Alert,
 } from "@mui/material";
 
-import { MusicNote, EditNote } from "@mui/icons-material";
+import { MusicNote, EditNote, Add } from "@mui/icons-material";
 
 import { getMyPerformances } from "../../utils/performanceApi";
 
 import PerformanceEditor from "./PerformanceEditor";
+import CreatePerformanceDialog from "./CreatePerformanceDialog";
 
 export default function PerformanceManager({
     nasheed,
@@ -29,6 +30,7 @@ export default function PerformanceManager({
     const [selected, setSelected] = useState(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
+    const [createOpen, setCreateOpen] = useState(false);
 
     useEffect(() => {
         if (!open || !nasheed?._id) return;
@@ -36,6 +38,7 @@ export default function PerformanceManager({
         let cancelled = false;
 
         setSelected(null);
+        setCreateOpen(false);
         setPerformances([]);
         setLoading(true);
         setError(null);
@@ -61,6 +64,19 @@ export default function PerformanceManager({
             cancelled = true;
         };
     }, [open, nasheed?._id]);
+
+    const handleCreated = (created) => {
+        setPerformances((previous) => [
+            created,
+            ...previous.filter(
+                (performance) =>
+                    performance._id !== created._id
+            ),
+        ]);
+
+        setCreateOpen(false);
+        setSelected(created);
+    };
 
     const handleSaved = (saved) => {
         setPerformances((previous) =>
@@ -88,6 +104,7 @@ export default function PerformanceManager({
     };
 
     const handleClose = () => {
+        if (createOpen) return;
         if (!confirmLeave()) return;
 
         setSelected(null);
@@ -95,97 +112,121 @@ export default function PerformanceManager({
     };
 
     return (
-        <Dialog
-            open={open}
-            onClose={handleClose}
-            fullScreen={Boolean(selected)}
-            fullWidth
-            maxWidth="md"
-        >
-            <DialogTitle>
-                {selected
-                    ? "Performance Timestamp Editor"
-                    : "Manage Performances"}
-            </DialogTitle>
+        <>
+            <Dialog
+                open={open}
+                onClose={handleClose}
+                fullScreen={Boolean(selected)}
+                fullWidth
+                maxWidth="md"
+            >
+                <DialogTitle>
+                    {selected
+                        ? "Performance Timestamp Editor"
+                        : "Manage Performances"}
+                </DialogTitle>
 
-            <DialogContent dividers>
-                {loading ? (
-                    <Box sx={{ textAlign: "center", p: 4 }}>
-                        <CircularProgress />
-                    </Box>
-                ) : error ? (
-                    <Alert severity="error">{error}</Alert>
-                ) : selected ? (
-                    <PerformanceEditor
-                        key={selected._id}
-                        nasheed={nasheed}
-                        performance={selected}
-                        onSaved={handleSaved}
-                    />
-                ) : (
-                    <Stack spacing={2}>
-                        <Typography variant="h6">
-                            {nasheed?.engTitle}
-                        </Typography>
-
-                        {!performances.length && (
-                            <Alert severity="info">
-                                You have no performances for this nasheed.
-                            </Alert>
-                        )}
-
-                        {performances.map((performance) => (
-                            <Paper
-                                key={performance._id}
-                                variant="outlined"
-                                sx={{ p: 2 }}
+                <DialogContent dividers>
+                    {loading ? (
+                        <Box sx={{ textAlign: "center", p: 4 }}>
+                            <CircularProgress />
+                        </Box>
+                    ) : error ? (
+                        <Alert severity="error">{error}</Alert>
+                    ) : selected ? (
+                        <PerformanceEditor
+                            key={selected._id}
+                            nasheed={nasheed}
+                            performance={selected}
+                            onSaved={handleSaved}
+                        />
+                    ) : (
+                        <Stack spacing={2}>
+                            <Stack
+                                direction={{ xs: "column", sm: "row" }}
+                                alignItems={{ xs: "stretch", sm: "center" }}
+                                justifyContent="space-between"
+                                spacing={2}
                             >
-                                <Stack
-                                    direction="row"
-                                    alignItems="center"
-                                    spacing={2}
+                                <Typography variant="h6">
+                                    {nasheed?.engTitle}
+                                </Typography>
+
+                                <Button
+                                    variant="contained"
+                                    startIcon={<Add />}
+                                    onClick={() => setCreateOpen(true)}
                                 >
-                                    <MusicNote color="primary" />
+                                    Create Performance
+                                </Button>
+                            </Stack>
 
-                                    <Box sx={{ flex: 1 }}>
-                                        <Typography fontWeight={600}>
-                                            {performance.performer ||
-                                                performance.title}
-                                        </Typography>
+                            {!performances.length && (
+                                <Alert severity="info">
+                                    You have no performances for this nasheed.
+                                </Alert>
+                            )}
 
-                                        <Typography color="text.secondary">
-                                            {performance.cues?.length || 0} cues
-                                            {" · "}
-                                            {performance.isPublic ? "Published" : "Draft"}
-                                        </Typography>
-                                    </Box>
-
-                                    <Button
-                                        startIcon={<EditNote />}
-                                        onClick={() => setSelected(performance)}
+                            {performances.map((performance) => (
+                                <Paper
+                                    key={performance._id}
+                                    variant="outlined"
+                                    sx={{ p: 2 }}
+                                >
+                                    <Stack
+                                        direction="row"
+                                        alignItems="center"
+                                        spacing={2}
                                     >
-                                        Edit timestamps
-                                    </Button>
-                                </Stack>
-                            </Paper>
-                        ))}
-                    </Stack>
-                )}
-            </DialogContent>
+                                        <MusicNote color="primary" />
 
-            <DialogActions>
-                {selected && (
-                    <Button
-                        onClick={() => {
-                            if (confirmLeave()) setSelected(null);
-                        }}
-                    >
-                        Back to performances
-                    </Button>
-                )}
+                                        <Box sx={{ flex: 1 }}>
+                                            <Typography fontWeight={600}>
+                                                {performance.performer ||
+                                                    performance.title}
+                                            </Typography>
 
-                <Button onClick={handleClose}>Close</Button>
-            </DialogActions>
-        </Dialog>
+                                            <Typography color="text.secondary">
+                                                {performance.cues?.length || 0} cues
+                                                {" · "}
+                                                {performance.isPublic ? "Published" : "Draft"}
+                                            </Typography>
+                                        </Box>
+
+                                        <Button
+                                            startIcon={<EditNote />}
+                                            onClick={() => setSelected(performance)}
+                                        >
+                                            Edit timestamps
+                                        </Button>
+                                    </Stack>
+                                </Paper>
+                            ))}
+                        </Stack>
+                    )}
+                </DialogContent>
+
+                <DialogActions>
+                    {selected && (
+                        <Button
+                            onClick={() => {
+                                if (confirmLeave()) setSelected(null);
+                            }}
+                        >
+                            Back to performances
+                        </Button>
+                    )}
+
+                    <Button onClick={handleClose}>Close</Button>
+                </DialogActions>
+            </Dialog>
+
+            <CreatePerformanceDialog
+                nasheed={nasheed}
+                open={open && createOpen}
+                onClose={() => setCreateOpen(false)}
+                onCreated={handleCreated}
+            />
+        </>
     );
 }
