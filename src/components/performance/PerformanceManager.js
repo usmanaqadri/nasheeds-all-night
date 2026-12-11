@@ -12,11 +12,21 @@ import {
     Paper,
     CircularProgress,
     Alert,
+    Chip,
 } from "@mui/material";
 
-import { MusicNote, EditNote, Add } from "@mui/icons-material";
+import {
+    MusicNote,
+    EditNote,
+    Add,
+    Public,
+    LockOutlined,
+} from "@mui/icons-material";
 
-import { getMyPerformances } from "../../utils/performanceApi";
+import {
+    getMyPerformances,
+    updatePerformance,
+} from "../../utils/performanceApi";
 
 import PerformanceEditor from "./PerformanceEditor";
 import CreatePerformanceDialog from "./CreatePerformanceDialog";
@@ -31,12 +41,14 @@ export default function PerformanceManager({
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const [createOpen, setCreateOpen] = useState(false);
+    const [publishingId, setPublishingId] = useState(null);
+    const [publishMessage, setPublishMessage] = useState(null);
 
     useEffect(() => {
         if (!open || !nasheed?._id) return;
 
         let cancelled = false;
-
+        setPublishMessage(null);
         setSelected(null);
         setCreateOpen(false);
         setPerformances([]);
@@ -77,6 +89,83 @@ export default function PerformanceManager({
         setCreateOpen(false);
         setSelected(created);
     };
+
+
+    const handleTogglePublish = async (performance) => {
+        if (publishingId) return;
+
+        setPublishMessage(null);
+
+        const nextIsPublic = !performance.isPublic;
+
+        if (nextIsPublic) {
+            if (!nasheed?.isPublic) {
+                setPublishMessage({
+                    severity: "error",
+                    text: "The nasheed must be public before publishing a performance.",
+                });
+
+                return;
+            }
+
+            if (
+                !performance.cues?.length ||
+                !Number.isInteger(performance.durationMs) ||
+                performance.durationMs <= 0
+            ) {
+                setPublishMessage({
+                    severity: "error",
+                    text: "Save your timestamps before publishing this performance.",
+                });
+
+                return;
+            }
+        }
+
+        const confirmed = window.confirm(
+            nextIsPublic
+                ? "Publish this performance? Everyone will be able to play this recording with its synchronized lyrics."
+                : "Unpublish this performance? It will no longer be available to other listeners in the app."
+        );
+
+        if (!confirmed) return;
+
+        setPublishingId(performance._id);
+
+        try {
+            const updated = await updatePerformance(
+                performance._id,
+                {
+                    isPublic: nextIsPublic,
+                }
+            );
+
+            setPerformances((previous) =>
+                previous.map((item) =>
+                    item._id === performance._id
+                        ? updated
+                        : item
+                )
+            );
+
+            setPublishMessage({
+                severity: "success",
+                text: nextIsPublic
+                    ? "Performance published successfully."
+                    : "Performance unpublished successfully.",
+            });
+        } catch (error) {
+            setPublishMessage({
+                severity: "error",
+                text:
+                    error.message ||
+                    "Unable to update performance visibility.",
+            });
+        } finally {
+            setPublishingId(null);
+        }
+    };
+
 
     const handleSaved = (saved) => {
         setPerformances((previous) =>
@@ -148,6 +237,14 @@ export default function PerformanceManager({
                                 justifyContent="space-between"
                                 spacing={2}
                             >
+                                {publishMessage && (
+                                    <Alert
+                                        severity={publishMessage.severity}
+                                        onClose={() => setPublishMessage(null)}
+                                    >
+                                        {publishMessage.text}
+                                    </Alert>
+                                )}
                                 <Typography variant="h6">
                                     {nasheed?.engTitle}
                                 </Typography>
@@ -167,41 +264,115 @@ export default function PerformanceManager({
                                 </Alert>
                             )}
 
+
                             {performances.map((performance) => (
                                 <Paper
                                     key={performance._id}
                                     variant="outlined"
                                     sx={{ p: 2 }}
                                 >
-                                    <Stack
-                                        direction="row"
-                                        alignItems="center"
-                                        spacing={2}
-                                    >
-                                        <MusicNote color="primary" />
-
-                                        <Box sx={{ flex: 1 }}>
-                                            <Typography fontWeight={600}>
-                                                {performance.performer ||
-                                                    performance.title}
-                                            </Typography>
-
-                                            <Typography color="text.secondary">
-                                                {performance.cues?.length || 0} cues
-                                                {" · "}
-                                                {performance.isPublic ? "Published" : "Draft"}
-                                            </Typography>
-                                        </Box>
-
-                                        <Button
-                                            startIcon={<EditNote />}
-                                            onClick={() => setSelected(performance)}
+                                    <Stack spacing={2}>
+                                        <Stack
+                                            direction="row"
+                                            alignItems="center"
+                                            spacing={2}
                                         >
-                                            Edit timestamps
-                                        </Button>
+                                            <MusicNote color="primary" />
+
+                                            <Box sx={{ flex: 1 }}>
+                                                <Typography fontWeight={600}>
+                                                    {performance.title}
+                                                </Typography>
+
+                                                {performance.performer && (
+                                                    <Typography color="text.secondary">
+                                                        {performance.performer}
+                                                    </Typography>
+                                                )}
+
+                                                <Typography
+                                                    variant="body2"
+                                                    color="text.secondary"
+                                                >
+                                                    {performance.cues?.length || 0} cues
+                                                </Typography>
+                                            </Box>
+
+                                            <Chip
+                                                size="small"
+                                                icon={
+                                                    performance.isPublic
+                                                        ? <Public />
+                                                        : <LockOutlined />
+                                                }
+                                                label={
+                                                    performance.isPublic
+                                                        ? "Published"
+                                                        : "Draft"
+                                                }
+                                                color={
+                                                    performance.isPublic
+                                                        ? "success"
+                                                        : "default"
+                                                }
+                                                variant="outlined"
+                                            />
+                                        </Stack>
+
+                                        <Stack
+                                            direction="row"
+                                            justifyContent="flex-end"
+                                            spacing={1}
+                                            flexWrap="wrap"
+                                            useFlexGap
+                                        >
+                                            <Button
+                                                startIcon={<EditNote />}
+                                                disabled={Boolean(publishingId)}
+                                                onClick={() => setSelected(performance)}
+                                            >
+                                                Edit timestamps
+                                            </Button>
+
+                                            <Button
+                                                variant={
+                                                    performance.isPublic
+                                                        ? "outlined"
+                                                        : "contained"
+                                                }
+                                                color={
+                                                    performance.isPublic
+                                                        ? "inherit"
+                                                        : "primary"
+                                                }
+                                                disabled={Boolean(publishingId)}
+                                                startIcon={
+                                                    publishingId === performance._id
+                                                        ? (
+                                                            <CircularProgress
+                                                                size={18}
+                                                                color="inherit"
+                                                            />
+                                                        )
+                                                        : performance.isPublic
+                                                            ? <LockOutlined />
+                                                            : <Public />
+                                                }
+                                                onClick={() =>
+                                                    handleTogglePublish(performance)
+                                                }
+                                            >
+                                                {publishingId === performance._id
+                                                    ? "Please wait..."
+                                                    : performance.isPublic
+                                                        ? "Unpublish"
+                                                        : "Publish"}
+                                            </Button>
+                                        </Stack>
                                     </Stack>
                                 </Paper>
                             ))}
+
                         </Stack>
                     )}
                 </DialogContent>
