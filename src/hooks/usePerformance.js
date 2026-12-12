@@ -17,6 +17,7 @@ export default function usePerformance({
     const audioRef = useRef(null);
     const introTimerRef = useRef(null);
     const isIntroPendingRef = useRef(false);
+    const isIntroSelectedRef = useRef(false);
 
     const [performance, setPerformance] = useState(null);
     const [isActive, setIsActive] = useState(false);
@@ -114,7 +115,10 @@ export default function usePerformance({
         const cues = performance.cues || [];
 
         const syncCue = () => {
-            if (isIntroPendingRef.current) return;
+            if (
+                isIntroPendingRef.current ||
+                isIntroSelectedRef.current
+            ) return;
 
             if (audio.ended || audio.currentTime >= audio.duration) {
                 setActiveCueIndex(cues.length);
@@ -136,7 +140,11 @@ export default function usePerformance({
             setIsPlaying(true);
             syncCue();
         };
-        const handlePause = () => setIsPlaying(false);
+        const handlePause = () => {
+            if (isIntroPendingRef.current) return;
+
+            setIsPlaying(false);
+        };
 
         const handleEnded = () => {
             setIsPlaying(false);
@@ -174,7 +182,7 @@ export default function usePerformance({
             }
 
             isIntroPendingRef.current = false;
-
+            isIntroSelectedRef.current = false;
             setIsActive(false);
             setIsPlaying(false);
             setActiveCueIndex(-1);
@@ -200,8 +208,9 @@ export default function usePerformance({
             // Pause during the introduction delay.
             if (isIntroPendingRef.current) {
                 cancelIntroDelay();
+                isIntroSelectedRef.current = true;
                 setIsPlaying(false);
-                setIsActive(false);
+                setActiveCueIndex(-1);
                 return;
             }
 
@@ -212,7 +221,13 @@ export default function usePerformance({
             }
 
             // Starting or restarting a performance.
-            if (!isActive || audio.ended) {
+            if (
+                !isActive ||
+                audio.ended ||
+                isIntroSelectedRef.current
+            ) {
+                isIntroSelectedRef.current = false;
+
                 audio.currentTime = 0;
 
                 setActiveCueIndex(-1);
@@ -266,29 +281,107 @@ export default function usePerformance({
         }
     }, [isActive, performance, cancelIntroDelay]);
 
-    const seekToTime = useCallback((startMs) => {
+
+    const seekToIntro = useCallback((forcePlay = false) => {
+        const audio = audioRef.current;
+        if (!audio) return;
+
+        const shouldPlay =
+            forcePlay ||
+            !audio.paused ||
+            isIntroPendingRef.current;
+
+        cancelIntroDelay();
+
+        isIntroSelectedRef.current = true;
+
+        audio.pause();
+        audio.currentTime = 0;
+
+        setIsActive(true);
+        setActiveCueIndex(-1);
+        setIsPlaying(shouldPlay);
+        setError(null);
+
+        if (!shouldPlay) return;
+
+        const firstCueMs =
+            performance?.cues?.[0]?.startMs ?? 0;
+
+        const introDelayMs = Math.max(
+            0,
+            3000 - firstCueMs
+        );
+
+        isIntroPendingRef.current = true;
+
+        const startAudio = async () => {
+            introTimerRef.current = null;
+
+            if (audioRef.current !== audio) return;
+
+            isIntroPendingRef.current = false;
+            isIntroSelectedRef.current = false;
+
+            try {
+                await audio.play();
+            } catch (err) {
+                if (audioRef.current === audio) {
+                    isIntroSelectedRef.current = true;
+                    setIsPlaying(false);
+                    setError(err.message);
+                }
+            }
+        };
+
+        if (introDelayMs > 0) {
+            introTimerRef.current = setTimeout(
+                startAudio,
+                introDelayMs
+            );
+        } else {
+            startAudio();
+        }
+    }, [performance, cancelIntroDelay]);
+
+
+
+
+    const seekToTime = useCallback(async (
+        startMs,
+        forcePlay = false
+    ) => {
         const audio = audioRef.current;
 
-        if (!audio || !Number.isFinite(audio.duration)) {
-            return;
-        }
+        if (!audio) return;
 
-        if (isIntroPendingRef.current) {
-            cancelIntroDelay();
-            setIsPlaying(false);
-        }
+        const shouldPlay =
+            forcePlay ||
+            !audio.paused ||
+            isIntroPendingRef.current;
+
+        const duration = Number.isFinite(audio.duration)
+            ? audio.duration
+            : (performance?.durationMs || 0) / 1000;
+
+        if (duration <= 0) return;
+
+        cancelIntroDelay();
+
+        isIntroSelectedRef.current = false;
 
         const nextTime = Math.max(
             0,
-            Math.min(startMs / 1000, audio.duration)
+            Math.min(startMs / 1000, duration)
         );
 
         audio.currentTime = nextTime;
 
         const cues = performance?.cues || [];
 
-        if (nextTime >= audio.duration) {
+        if (nextTime >= duration) {
             audio.pause();
+            setIsPlaying(false);
             setActiveCueIndex(cues.length);
             return;
         }
@@ -296,12 +389,31 @@ export default function usePerformance({
         let index = -1;
 
         for (let i = 0; i < cues.length; i++) {
-            if (cues[i].startMs > nextTime * 1000) break;
+            if (cues[i].startMs > startMs) break;
             index = i;
         }
 
         setActiveCueIndex(index);
-    }, [performance]);
+
+        if (shouldPlay) {
+            try {
+                await audio.play();
+
+                if (audioRef.current === audio) {
+                    setIsPlaying(!audio.paused);
+                }
+            } catch (err) {
+                if (audioRef.current === audio) {
+                    setIsPlaying(false);
+                    setError(err.message);
+                }
+            }
+        } else {
+            setIsPlaying(false);
+        }
+    }, [performance, cancelIntroDelay]);
+
+
 
     const seekToCue = useCallback((index) => {
         const cue = performance?.cues?.[index];
@@ -313,6 +425,7 @@ export default function usePerformance({
 
     const stop = useCallback(() => {
         cancelIntroDelay();
+        isIntroSelectedRef.current = false;
         const audio = audioRef.current;
 
         if (audio) {
@@ -327,6 +440,7 @@ export default function usePerformance({
 
     const finish = useCallback(() => {
         cancelIntroDelay();
+        isIntroSelectedRef.current = false;
         const audio = audioRef.current;
 
         if (!audio || !Number.isFinite(audio.duration)) {
@@ -348,6 +462,7 @@ export default function usePerformance({
         togglePlayback,
         seekToCue,
         seekToTime,
+        seekToIntro,
         finish,
         stop,
         error,

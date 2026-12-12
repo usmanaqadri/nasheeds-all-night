@@ -90,29 +90,23 @@ const LiveSession = () => {
           ),
         ];
 
-        // 4. Fetch NasheedV2 documents
+        // 4. Fetch nasheed documents
         const nasheedEntries = await Promise.all(
           uniqueNasheedIds.map(async (nasheedId) => {
             const response = await fetch(
-              `${baseURL}/nasheedV2/id/${nasheedId}`,
+              `${baseURL}/nasheed/id/${nasheedId}`,
             );
 
             if (!response.ok) {
               throw new Error(
-                `Failed to load NasheedV2 ${nasheedId}: ${response.status}`,
+                `Failed to load nasheed ${nasheedId}: ${response.status}`,
               );
             }
 
-            const payload = await response.json();
-
-            const nasheed =
-              payload.foundNasheedV2 ??
-              payload.foundNasheed ??
-              payload.nasheed ??
-              payload;
+            const { foundNasheed: nasheed } = await response.json();
 
             if (!nasheed?._id) {
-              throw new Error(`Invalid NasheedV2 response for ${nasheedId}`);
+              throw new Error(`Invalid nasheed response for ${nasheedId}`);
             }
 
             return [String(nasheed._id), nasheed];

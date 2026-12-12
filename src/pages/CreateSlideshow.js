@@ -49,7 +49,7 @@ import { useAuth } from "../components/AuthContext";
 import { baseURL } from "../utils/constants";
 import { SnackbarAlert, alphabetize } from "../utils/helperFunctions";
 import {
-  buildBlocksFromNasheedV2,
+  buildBlocksFromNasheed,
   buildSlideshowPayload,
   hydrateSlides,
   resolveSlideshowBlock,
@@ -187,7 +187,7 @@ const CreateSlideshow = () => {
       try {
         const query = user?.id ? `?userId=${encodeURIComponent(user.id)}` : "";
         const responses = await Promise.all([
-          fetch(`${baseURL}/nasheedV2${query}`),
+          fetch(`${baseURL}/nasheed${query}`),
           ...(isEditMode ? [fetch(`${baseURL}/slideshow/${id}`)] : []),
         ]);
         const data = await Promise.all(responses.map((r) => r.json()));
@@ -197,14 +197,10 @@ const CreateSlideshow = () => {
               data[i]?.message || "Failed to load slideshow data",
             );
         });
-        const list = Array.isArray(data[0])
-          ? data[0]
-          : data[0].nasheeds ||
-          data[0].nasheedsV2 ||
-          data[0].foundNasheeds ||
-          [];
-        if (!Array.isArray(list))
-          throw new Error("Unexpected V2 nasheed response");
+        const { nasheeds: list } = data[0];
+        if (!Array.isArray(list)) {
+          throw new Error("Unexpected nasheed response");
+        }
         const sorted = [...list].sort(alphabetize);
         if (cancelled) return;
         setNasheeds(sorted);
@@ -278,7 +274,7 @@ const CreateSlideshow = () => {
     const additions = selectedIds.flatMap((nasheedId) => {
       const nasheed = nasheedMap[nasheedId];
       if (!nasheed) return [];
-      const blocks = buildBlocksFromNasheedV2(nasheed);
+      const blocks = buildBlocksFromNasheed(nasheed);
       if (!blocks.length) return [];
       return [
         {
@@ -584,7 +580,7 @@ const CreateSlideshow = () => {
     <>
       <SeoHelmet
         title={isEditMode ? `Edit slideshow ${title}` : "Create slideshow"}
-        description="Build a custom slideshow from V2 nasheed stanzas and refrains."
+        description="Build a custom slideshow from nasheed stanzas and refrains."
         url={`https://dhikrpedia.com/create/slideshow${id ? `/${id}` : ""}`}
         type="website"
       />

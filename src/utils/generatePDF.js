@@ -5,7 +5,7 @@ export const generatePDF = async (resource) => {
   if (!resource?._id)
     throw new Error("Save the nasheed or slideshow before exporting.");
   const type = resource.type === "slideshow" ? "slideshow" : "nasheed";
-  const response = await fetch(`${baseURL}/nasheedV2/generate-pdf`, {
+  const response = await fetch(`${baseURL}/nasheed/generate-pdf`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     // Add your application's existing auth credentials/header if required.

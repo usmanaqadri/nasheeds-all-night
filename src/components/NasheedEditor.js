@@ -160,15 +160,15 @@ function SortableSequenceBlock({
   return (
     <div
       ref={setNodeRef}
-      className="v2-sequence-block"
+      className="nasheed-sequence-block"
       style={{
         transform: CSS.Transform.toString(transform),
         transition,
         opacity: isDragging ? 0.5 : 1,
       }}
     >
-      <div className="v2-block-toolbar">
-        <span className="v2-block-label">
+      <div className="nasheed-block-toolbar">
+        <span className="nasheed-block-label">
           {item.type === "refrain"
             ? isRefrain
               ? "Repeated Refrain"
@@ -176,7 +176,7 @@ function SortableSequenceBlock({
             : `Stanza ${index + 1}`}
         </span>
 
-        <div className="v2-block-actions">
+        <div className="nasheed-block-actions">
           <IconButton
             size="small"
             title="Drag to reorder"
@@ -216,8 +216,8 @@ function SortableSequenceBlock({
       </div>
 
       {lines.map((line, lineIndex) => (
-        <div className="v2-edit-line" key={line._id}>
-          <div className="v2-line-actions">
+        <div className="nasheed-edit-line" key={line._id}>
+          <div className="nasheed-line-actions">
             <IconButton
               size="small"
               disabled={isRefrain || lineIndex === 0}
@@ -282,8 +282,8 @@ function SortableSequenceBlock({
           {["arab", "rom", "eng"].map((field) => (
             <TextField
               key={field}
-              className={`v2-lyric-input v2-${field} ${field === "arab" && line.language === "ur"
-                ? "v2-edit-urdu"
+              className={`nasheed-lyric-input nasheed-${field} ${field === "arab" && line.language === "ur"
+                ? "nasheed-edit-urdu"
                 : ""
                 }`}
               variant="standard"
@@ -407,11 +407,10 @@ const emptyNasheed = () => {
     tags: [],
     alternateTitles: [],
     isPublic: false,
-    schemaVersion: 2,
   };
 };
 
-export default function NasheedV2Editor({ mode = "edit" }) {
+export default function NasheedEditor({ mode = "edit" }) {
   const isCreating = mode === "create";
   const navigate = useNavigate();
   const { slug } = useParams();
@@ -441,7 +440,7 @@ export default function NasheedV2Editor({ mode = "edit" }) {
 
       try {
         const response = await fetch(
-          `${baseURL}/nasheedV2/${encodeURIComponent(slug)}`,
+          `${baseURL}/nasheed/${encodeURIComponent(slug)}`,
         );
 
         if (!response.ok) {
@@ -787,7 +786,6 @@ export default function NasheedV2Editor({ mode = "edit" }) {
           ? {
             creatorId: user.id,
             isPublic: false,
-            schemaVersion: 2,
             recordings: draft.recordings || [],
             collections: draft.collections || [],
           }
@@ -796,8 +794,8 @@ export default function NasheedV2Editor({ mode = "edit" }) {
 
       const response = await fetch(
         isCreating
-          ? `${baseURL}/nasheedV2/create`
-          : `${baseURL}/nasheedV2/${nasheed._id}`,
+          ? `${baseURL}/nasheed/create`
+          : `${baseURL}/nasheed/${nasheed._id}`,
         {
           method: isCreating ? "POST" : "PUT",
           headers: {
@@ -1091,10 +1089,10 @@ export default function NasheedV2Editor({ mode = "edit" }) {
         </Alert>
       )}
 
-      <div className="v2-editor-layout">
-        <div className="v2-three-column-layout">
+      <div className="nasheed-editor-layout">
+        <div className="nasheed-three-column-layout">
           {/* LEFT: Metadata */}
-          <aside className="v2-metadata-sidebar">
+          <aside className="nasheed-metadata-sidebar">
             <MetadataEditor
               draft={draft}
               setDraft={setDraft}
@@ -1103,11 +1101,11 @@ export default function NasheedV2Editor({ mode = "edit" }) {
           </aside>
 
           {/* CENTER: Nasheed */}
-          <main className="container v2-main-container">
+          <main className="container nasheed-main-container">
             {!editing ? (
               <>
                 <div className="edit-title">
-                  <p className={`v2-title-arab ${isUrduTitle(draft.language) ? "v2-title-urdu" : ""
+                  <p className={`nasheed-title-arab ${isUrduTitle(draft.language) ? "nasheed-title-urdu" : ""
                     }`}>{draft.arabTitle}</p>
                   <p>{draft.engTitle}</p>
                 </div>
@@ -1120,7 +1118,7 @@ export default function NasheedV2Editor({ mode = "edit" }) {
                       const lines = resolveSequenceItem(item);
 
                       return (
-                        <div key={index} className="translation-container v2-display-stanza">
+                        <div key={index} className="translation-container nasheed-display-stanza">
                           {lines.map((line) => {
                             const lineId = String(line._id);
                             const showFootnotes = !seenLineIds.has(lineId);
@@ -1128,9 +1126,9 @@ export default function NasheedV2Editor({ mode = "edit" }) {
                             seenLineIds.add(lineId);
 
                             return (
-                              <div key={`${index}-${lineId}`} className="v2-display-line">
+                              <div key={`${index}-${lineId}`} className="nasheed-display-line">
                                 <p
-                                  className={`v2-display-arab ${line.language === "ur" ? "v2-display-urdu" : ""
+                                  className={`nasheed-display-arab ${line.language === "ur" ? "nasheed-display-urdu" : ""
                                     }`}
                                   lang={line.language === "ur" ? "ur" : "ar"}
                                   dir="rtl"
@@ -1138,7 +1136,7 @@ export default function NasheedV2Editor({ mode = "edit" }) {
                                   {line.arab}
                                 </p>
 
-                                <p className="v2-display-rom">
+                                <p className="nasheed-display-rom">
                                   <em>{
                                     <FormattedLine
                                       text={line.rom}
@@ -1147,7 +1145,7 @@ export default function NasheedV2Editor({ mode = "edit" }) {
                                   }</em>
                                 </p>
 
-                                <div className="v2-display-eng">
+                                <div className="nasheed-display-eng">
                                   <FootnotedTranslation
                                     text={line.eng}
                                     lineId={line._id}
@@ -1165,9 +1163,9 @@ export default function NasheedV2Editor({ mode = "edit" }) {
               </>
             ) : (
               <>
-                <div className="edit-title v2-edit-title">
+                <div className="edit-title nasheed-edit-title">
                   <textarea
-                    className={`v2-title-arab ${isUrduTitle(draft.language) ? "v2-title-urdu" : ""
+                    className={`nasheed-title-arab ${isUrduTitle(draft.language) ? "nasheed-title-urdu" : ""
                       }`}
                     rows={1}
                     value={draft.arabTitle}
@@ -1177,7 +1175,7 @@ export default function NasheedV2Editor({ mode = "edit" }) {
                   />
 
                   <textarea
-                    className="v2-title-eng"
+                    className="nasheed-title-eng"
                     rows={1}
                     value={draft.engTitle}
                     onChange={(e) => change("engTitle", e.target.value)}
@@ -1185,7 +1183,7 @@ export default function NasheedV2Editor({ mode = "edit" }) {
                   />
                 </div>
 
-                <div className="body v2-edit-body">
+                <div className="body nasheed-edit-body">
                   <DndContext
                     sensors={sensors}
                     collisionDetection={closestCenter}
@@ -1308,7 +1306,7 @@ export default function NasheedV2Editor({ mode = "edit" }) {
           </main>
 
           {/* RIGHT: Actions */}
-          <aside className="v2-actions-sidebar">
+          <aside className="nasheed-actions-sidebar">
             {!editing ? (
               canEdit && (
                 <>

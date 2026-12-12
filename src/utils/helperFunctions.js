@@ -47,30 +47,6 @@ export const removeDiacritics = (str) => {
     .replace(/[ʾʿ]/g, "'");
 };
 
-export const nasheedText = (nasheed) =>
-  nasheed.arab?.map((arab, index) => {
-    return (
-      <div key={index} className="translation-container">
-        <p>{arab}</p>
-        <p>
-          <em dangerouslySetInnerHTML={{ __html: nasheed.rom[index] }} />
-        </p>
-        <p
-          dangerouslySetInnerHTML={{
-            __html: nasheed.eng[index],
-          }}
-        />
-      </div>
-    );
-  });
-
-export const sortFootnotes = (a, b) => {
-  if (a.verseIndex !== b.verseIndex) {
-    return a.verseIndex - b.verseIndex;
-  }
-  return a.range[0] - b.range[0];
-};
-
 export const handleGoogleLogin = async (code, setLoggedIn, setUser) => {
   try {
     const res = await fetch(`${baseURL}/user/auth`, {

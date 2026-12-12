@@ -169,7 +169,7 @@ export function MetadataEditor({ draft, setDraft, readOnly = false }) {
 
   return (
     <Box
-      className="v2-metadata-editor"
+      className="nasheed-metadata-editor"
       sx={{
         "& .MuiTypography-root": {
           fontSize: "16px",
@@ -199,7 +199,7 @@ export function MetadataEditor({ draft, setDraft, readOnly = false }) {
       }}
     >
       <Accordion
-        className="v2-metadata"
+        className="nasheed-metadata"
         disableGutters
         elevation={0}
         sx={{

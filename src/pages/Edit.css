@@ -1,22 +1,16 @@
 /*
- * Edit.css — cleaned legacy editor + NasheedV2Editor styles
+ * Edit.css — Nasheed editor styles
  * Arabic/Urdu, transliteration and translation share typography tokens
  * across read-only and edit modes.
  */
 
-/* Base / legacy editor */
+/* Base styles */
 *, *::before, *::after { box-sizing: border-box; }
 
 body {
   background-color: #f3f3f3;
   margin: 0;
   overflow: hidden;
-}
-
-.wrapper {
-  display: flex;
-  justify-content: space-around;
-  margin-bottom: 30px;
 }
 
 .container {
@@ -27,13 +21,6 @@ body {
   padding: 0 1in;
   background: #fff;
   box-shadow: 0 0 5px rgba(0, 0, 0, 0.5);
-}
-
-.edit-buttons {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
 }
 
 .edit-title {
@@ -99,17 +86,17 @@ body {
 
 .modal-confirm { max-width: calc(100vw - 32px); }
 
-/* V2: layout and shared typography */
-.v2-editor-layout {
-  --v2-arab-size: 2rem;
-  --v2-rom-size: 1.9rem;
-  --v2-eng-size: 1.9rem;
-  --v2-arab-leading: 1.8;
-  --v2-rom-leading: 1.4;
-  --v2-eng-leading: 1.4;
-  --v2-arab-font: "Amiri", serif;
-  --v2-urdu-font: "Noto Nastaliq Urdu", serif;
-  --v2-latin-font: "Cormorant Garamond", "Cormorant", serif;
+/* Layout and shared typography */
+.nasheed-editor-layout {
+  --nasheed-arab-size: 2rem;
+  --nasheed-rom-size: 1.9rem;
+  --nasheed-eng-size: 1.9rem;
+  --nasheed-arab-leading: 1.8;
+  --nasheed-rom-leading: 1.4;
+  --nasheed-eng-leading: 1.4;
+  --nasheed-arab-font: "Amiri", serif;
+  --nasheed-urdu-font: "Noto Nastaliq Urdu", serif;
+  --nasheed-latin-font: "Cormorant Garamond", "Cormorant", serif;
 
   width: 100%;
   max-width: none;
@@ -117,7 +104,7 @@ body {
 }
 
 /* Current three-column layout */
-.v2-three-column-layout {
+.nasheed-three-column-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 920px) minmax(0, 1fr);
   align-items: start;
@@ -125,7 +112,7 @@ body {
   width: 100%;
 }
 
-.v2-metadata-sidebar {
+.nasheed-metadata-sidebar {
   display: flex;
   justify-content: flex-end;
   min-width: 0;
@@ -133,13 +120,13 @@ body {
   font-size: 16px;
 }
 
-.v2-metadata-sidebar .v2-metadata {
+.nasheed-metadata-sidebar .nasheed-metadata {
   width: 100%;
   max-width: 320px;
   margin: 0 !important;
 }
 
-.v2-three-column-layout .v2-main-container {
+.nasheed-three-column-layout .nasheed-main-container {
   width: 100%;
   min-width: 0;
   max-width: 920px;
@@ -149,38 +136,38 @@ body {
 }
 
 /* Same title spacing in BOTH modes. Do not depend on an optional
-   v2-edit-title class being present. */
-.v2-main-container > .edit-title {
+   nasheed-edit-title class being present. */
+.nasheed-main-container > .edit-title {
   padding-top: 2rem;
   margin-top: 10px;
   margin-bottom: 40px;
 }
 
-.v2-main-container .edit-title p,
-.v2-main-container .edit-title textarea {
+.nasheed-main-container .edit-title p,
+.nasheed-main-container .edit-title textarea {
   width: 100%;
   min-width: 0;
   text-align: center;
-  font-family: var(--v2-latin-font);
+  font-family: var(--nasheed-latin-font);
   font-size: clamp(1.9rem, 3vw, 3rem);
   line-height: 1.3;
 }
 
 /* Titles written in Arabic script */
-.v2-main-container .edit-title p:first-child,
-.v2-main-container .edit-title textarea:first-child {
-  font-family: var(--v2-arab-font);
+.nasheed-main-container .edit-title p:first-child,
+.nasheed-main-container .edit-title textarea:first-child {
+  font-family: var(--nasheed-arab-font);
   line-height: 1.65;
 }
 
-.v2-actions-sidebar {
+.nasheed-actions-sidebar {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
 }
 
-.v2-actions-sidebar .MuiButton-root {
+.nasheed-actions-sidebar .MuiButton-root {
   min-width: 110px;
   min-height: 42px;
   padding: 8px 18px;
@@ -188,60 +175,21 @@ body {
   font-weight: 500;
 }
 
-.v2-metadata-sidebar .MuiTypography-root,
-.v2-metadata-sidebar .MuiInputBase-input { font-size: 16px; }
-.v2-metadata-sidebar .MuiInputLabel-root { font-size: 15px; }
-.v2-metadata-sidebar .MuiFormHelperText-root { font-size: 13px; }
-.v2-metadata-sidebar .MuiChip-label { font-size: 14px; }
+.nasheed-metadata-sidebar .MuiTypography-root,
+.nasheed-metadata-sidebar .MuiInputBase-input { font-size: 16px; }
+.nasheed-metadata-sidebar .MuiInputLabel-root { font-size: 15px; }
+.nasheed-metadata-sidebar .MuiFormHelperText-root { font-size: 13px; }
+.nasheed-metadata-sidebar .MuiChip-label { font-size: 14px; }
 
-/* Legacy V2 wrapper layout, retained for any older V2 pages */
-.v2-editor-layout .wrapper {
-  --panel-width: 1050px;
-  --actions-width: 90px;
-  --actions-gap: 24px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, var(--panel-width)) minmax(0, 1fr);
-  align-items: start;
-  position: relative;
-  width: 100%;
-  margin: 0 auto;
-}
-
-.v2-editor-layout .wrapper > .container {
-  grid-column: 2;
-  grid-row: 1;
-  width: 100%;
-  max-width: var(--panel-width);
-  min-width: 0;
-  margin: 0;
-}
-
-.v2-editor-layout .wrapper > .edit-buttons {
-  grid-column: 3;
-  grid-row: 1;
-  position: static;
-  width: var(--actions-width);
-  margin: 0 0 0 var(--actions-gap);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: stretch;
-}
-
-.v2-editor-layout .edit-buttons button {
-  width: 100%;
-  margin: 0;
-}
-
-/* V2 stanza editor */
-.v2-edit-body {
+/* Stanza editor */
+.nasheed-edit-body {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0;
 }
 
-.v2-sequence-block {
+.nasheed-sequence-block {
   width: 100%;
   max-width: 600px;
   min-width: 0;
@@ -253,7 +201,7 @@ body {
   text-align: center;
 }
 
-.v2-block-toolbar {
+.nasheed-block-toolbar {
   display: flex;
   justify-content: flex-end;
   align-items: center;
@@ -261,22 +209,22 @@ body {
   margin-bottom: 0;
 }
 
-.v2-block-label {
+.nasheed-block-label {
   margin-right: auto;
   font-size: 15px;
   font-weight: 500;
   color: #888;
 }
 
-.v2-block-actions { display: flex; gap: 0; }
+.nasheed-block-actions { display: flex; gap: 0; }
 
-.v2-block-actions .MuiIconButton-root,
-.v2-line-actions .MuiIconButton-root { padding: 5px; }
+.nasheed-block-actions .MuiIconButton-root,
+.nasheed-line-actions .MuiIconButton-root { padding: 5px; }
 
-.v2-block-actions .MuiSvgIcon-root,
-.v2-line-actions .MuiSvgIcon-root { font-size: 21px; }
+.nasheed-block-actions .MuiSvgIcon-root,
+.nasheed-line-actions .MuiSvgIcon-root { font-size: 21px; }
 
-.v2-edit-line {
+.nasheed-edit-line {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -287,12 +235,12 @@ body {
   text-align: center;
 }
 
-.v2-edit-line + .v2-edit-line {
+.nasheed-edit-line + .nasheed-edit-line {
   padding-top: 12px;
   border-top: 1px solid #eee;
 }
 
-.v2-line-actions {
+.nasheed-line-actions {
   position: absolute;
   top: 0;
   right: 0;
@@ -302,19 +250,19 @@ body {
   z-index: 1;
 }
 
-.v2-edit-line:hover .v2-line-actions,
-.v2-edit-line:focus-within .v2-line-actions { opacity: 1; }
+.nasheed-edit-line:hover .nasheed-line-actions,
+.nasheed-edit-line:focus-within .nasheed-line-actions { opacity: 1; }
 
 /* MUI multiline fields can contain visible and autosize shadow textareas.
    Apply identical metrics to both so autosizing remains stable. */
-.v2-edit-body .v2-lyric-input,
-.v2-edit-body .v2-lyric-input .MuiInputBase-root {
+.nasheed-edit-body .nasheed-lyric-input,
+.nasheed-edit-body .nasheed-lyric-input .MuiInputBase-root {
   width: 100%;
   max-width: 100%;
   min-width: 0;
 }
 
-.v2-edit-body .v2-lyric-input textarea.MuiInputBase-input {
+.nasheed-edit-body .nasheed-lyric-input textarea.MuiInputBase-input {
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -322,128 +270,112 @@ body {
   text-align: center;
 }
 
-.v2-edit-body .v2-arab textarea.MuiInputBase-input {
-  font-family: var(--v2-arab-font);
-  font-size: var(--v2-arab-size);
-  line-height: var(--v2-arab-leading);
+.nasheed-edit-body .nasheed-arab textarea.MuiInputBase-input {
+  font-family: var(--nasheed-arab-font);
+  font-size: var(--nasheed-arab-size);
+  line-height: var(--nasheed-arab-leading);
   padding: 10px 8px 6px;
   direction: rtl;
 }
 
 /* JSX sx may choose Nastaliq for Urdu; !important is intentionally
    avoided so that line-specific MUI font selection can take precedence. */
-.v2-edit-body .v2-rom textarea.MuiInputBase-input {
-  font-family: var(--v2-latin-font);
-  font-size: var(--v2-rom-size);
-  line-height: var(--v2-rom-leading);
+.nasheed-edit-body .nasheed-rom textarea.MuiInputBase-input {
+  font-family: var(--nasheed-latin-font);
+  font-size: var(--nasheed-rom-size);
+  line-height: var(--nasheed-rom-leading);
   padding: 2px 8px;
   font-style: italic;
 }
 
-.v2-edit-body .v2-eng textarea.MuiInputBase-input {
-  font-family: var(--v2-latin-font);
-  font-size: var(--v2-eng-size);
-  line-height: var(--v2-eng-leading);
+.nasheed-edit-body .nasheed-eng textarea.MuiInputBase-input {
+  font-family: var(--nasheed-latin-font);
+  font-size: var(--nasheed-eng-size);
+  line-height: var(--nasheed-eng-leading);
   padding: 2px 8px;
 }
 
-.v2-edit-body .MuiButton-root {
+.nasheed-edit-body .MuiButton-root {
   font-size: 15px;
   font-weight: 500;
   text-transform: none;
 }
 
-.v2-sequence-block > .MuiButton-root {
+.nasheed-sequence-block > .MuiButton-root {
   margin-top: 2px;
   padding: 2px 8px;
 }
 
-/* Read-only V2 lyric lines: match editor typography exactly */
-.v2-main-container .v2-display-line {
+/* Read-only lyric lines: match editor typography exactly */
+.nasheed-main-container .nasheed-display-line {
   width: 100%;
   text-align: center;
   margin-bottom: 1.75rem;
 }
 
-.v2-main-container .v2-display-arab {
-  font-family: var(--v2-arab-font);
-  font-size: var(--v2-arab-size);
+.nasheed-main-container .nasheed-display-arab {
+  font-family: var(--nasheed-arab-font);
+  font-size: var(--nasheed-arab-size);
   font-weight: 400;
-  line-height: var(--v2-arab-leading);
+  line-height: var(--nasheed-arab-leading);
   margin: 0 0 0.5rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.v2-main-container .v2-display-arab.v2-display-urdu {
-  font-family: var(--v2-urdu-font);
+.nasheed-main-container .nasheed-display-arab.nasheed-display-urdu {
+  font-family: var(--nasheed-urdu-font);
   line-height: 2.3;
 }
 
-.v2-main-container .v2-display-rom {
-  font-family: var(--v2-latin-font);
-  font-size: var(--v2-rom-size);
+.nasheed-main-container .nasheed-display-rom {
+  font-family: var(--nasheed-latin-font);
+  font-size: var(--nasheed-rom-size);
   font-weight: 400;
-  line-height: var(--v2-rom-leading);
+  line-height: var(--nasheed-rom-leading);
   margin: 0 0 0.4rem;
   white-space: pre-wrap;
 }
 
-.v2-main-container .v2-display-rom em {
+.nasheed-main-container .nasheed-display-rom em {
   font-style: italic;
   font-family: inherit;
 }
 
-.v2-main-container .v2-display-eng,
-.v2-main-container .v2-display-eng p,
-.v2-main-container .v2-display-eng span {
-  font-family: var(--v2-latin-font);
-  font-size: var(--v2-eng-size);
+.nasheed-main-container .nasheed-display-eng,
+.nasheed-main-container .nasheed-display-eng p,
+.nasheed-main-container .nasheed-display-eng span {
+  font-family: var(--nasheed-latin-font);
+  font-size: var(--nasheed-eng-size);
   font-weight: 400;
-  line-height: var(--v2-eng-leading);
+  line-height: var(--nasheed-eng-leading);
 }
 
-.v2-main-container .v2-display-eng p { margin: 0; }
+.nasheed-main-container .nasheed-display-eng p { margin: 0; }
 
 /* For read-only lyrics, avoid older generic .body p selectors.
    FootnotedTranslation can return wrappers other than <p>. */
-.v2-main-container .v2-display-eng {
+.nasheed-main-container .nasheed-display-eng {
   text-align: center;
   overflow-wrap: anywhere;
 }
 
 /* Responsive layout */
-@media (max-width: 1320px) {
-  .v2-editor-layout .wrapper > .edit-buttons {
-    grid-column: 2;
-    grid-row: 2;
-    width: 100%;
-    margin: 12px 0 0;
-    flex-direction: row;
-    justify-content: flex-end;
-  }
-
-  .v2-editor-layout .edit-buttons button {
-    width: auto;
-    min-width: 90px;
-  }
-}
-
 @media (max-width: 1100px) {
-  .v2-three-column-layout {
+  .nasheed-three-column-layout {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
 
-  .v2-metadata-sidebar {
+  .nasheed-metadata-sidebar {
     justify-content: center;
     padding-top: 0;
   }
 
-  .v2-metadata-sidebar .v2-metadata { max-width: 920px; }
-  .v2-three-column-layout .v2-main-container { grid-row: 2; }
+  .nasheed-metadata-sidebar .nasheed-metadata { max-width: 920px; }
+  .nasheed-three-column-layout .nasheed-main-container { grid-row: 2; }
 
-  .v2-actions-sidebar {
+  .nasheed-actions-sidebar {
     grid-row: 1;
     flex-direction: row;
     justify-content: flex-end;
@@ -451,14 +383,14 @@ body {
 }
 
 @media (min-width: 1101px) {
-  .v2-metadata-sidebar,
-  .v2-actions-sidebar {
+  .nasheed-metadata-sidebar,
+  .nasheed-actions-sidebar {
     position: sticky;
     top: 24px;
     align-self: start;
   }
 
-  .v2-metadata-sidebar {
+  .nasheed-metadata-sidebar {
     max-height: calc(100vh - 48px);
     overflow-y: auto;
   }
@@ -481,27 +413,27 @@ body {
 
   .edit-buttons { margin: 0 5px; }
 
-  .v2-editor-layout {
-    --v2-arab-size: 1.65rem;
-    --v2-rom-size: 1.15rem;
-    --v2-eng-size: 1.1rem;
-    --v2-arab-leading: 1.9;
+  .nasheed-editor-layout {
+    --nasheed-arab-size: 1.65rem;
+    --nasheed-rom-size: 1.15rem;
+    --nasheed-eng-size: 1.1rem;
+    --nasheed-arab-leading: 1.9;
   }
 
-  .v2-three-column-layout .v2-main-container {
+  .nasheed-three-column-layout .nasheed-main-container {
     width: 100%;
     padding-right: 16px;
     padding-left: 16px;
   }
 
-  .v2-main-container > .edit-title { padding-top: 1.5rem; }
+  .nasheed-main-container > .edit-title { padding-top: 1.5rem; }
 
-  .v2-main-container .edit-title p,
-  .v2-main-container .edit-title textarea {
+  .nasheed-main-container .edit-title p,
+  .nasheed-main-container .edit-title textarea {
     font-size: clamp(1.5rem, 5vw, 2rem);
   }
 
-  .v2-sequence-block { padding: 8px 10px; }
+  .nasheed-sequence-block { padding: 8px 10px; }
   .modal-confirm { width: min(350px, calc(100vw - 32px)); }
 }
 
@@ -518,11 +450,11 @@ body {
 }
 
 /* =============================================================
-   V2 reading/editing consistency — component-specific overrides
+   Reading/editing consistency — component-specific overrides
    ============================================================= */
 
 /* Reading mode: one sequence item = one stanza/refrain. */
-.v2-editor-layout .v2-main-container .body:not(.v2-edit-body) {
+.nasheed-editor-layout .nasheed-main-container .body:not(.nasheed-edit-body) {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -530,90 +462,90 @@ body {
   gap: 0;
 }
 
-.v2-editor-layout .v2-display-stanza {
+.nasheed-editor-layout .nasheed-display-stanza {
   width: 100%;
   max-width: 600px;
   margin: 0 auto 24px;
 }
 
 /* Within a stanza, keep lines close together; separate stanzas more. */
-.v2-editor-layout .v2-display-stanza .v2-display-line {
+.nasheed-editor-layout .nasheed-display-stanza .nasheed-display-line {
   margin: 0 0 12px;
 }
-.v2-editor-layout .v2-display-stanza .v2-display-line:last-child {
+.nasheed-editor-layout .nasheed-display-stanza .nasheed-display-line:last-child {
   margin-bottom: 0;
 }
 
 /* Match the read-only typography to the actual edit-mode textareas. */
-.v2-editor-layout .v2-main-container .v2-display-arab {
-  font-family: var(--v2-arab-font);
-  font-size: var(--v2-arab-size);
-  line-height: var(--v2-arab-leading);
+.nasheed-editor-layout .nasheed-main-container .nasheed-display-arab {
+  font-family: var(--nasheed-arab-font);
+  font-size: var(--nasheed-arab-size);
+  line-height: var(--nasheed-arab-leading);
   margin: 0 0 4px;
 }
-.v2-editor-layout .v2-main-container .v2-display-arab.v2-display-urdu {
-  font-family: var(--v2-urdu-font);
+.nasheed-editor-layout .nasheed-main-container .nasheed-display-arab.nasheed-display-urdu {
+  font-family: var(--nasheed-urdu-font);
   line-height: 2.3;
 }
-.v2-editor-layout .v2-main-container .v2-display-rom {
-  font-family: var(--v2-latin-font);
-  font-size: var(--v2-rom-size);
-  line-height: var(--v2-rom-leading);
+.nasheed-editor-layout .nasheed-main-container .nasheed-display-rom {
+  font-family: var(--nasheed-latin-font);
+  font-size: var(--nasheed-rom-size);
+  line-height: var(--nasheed-rom-leading);
   margin: 0 0 4px;
 }
 
 /* FootnotedTranslation contains MUI Typography, whose generated
    .css-...-MuiTypography-root styles otherwise force Roboto/23px.
    This selector intentionally wins over that component's MUI styles. */
-.v2-editor-layout .v2-main-container .v2-display-eng,
-.v2-editor-layout .v2-main-container .v2-display-eng .MuiTypography-root,
-.v2-editor-layout .v2-main-container .v2-display-eng p,
-.v2-editor-layout .v2-main-container .v2-display-eng span {
-  font-family: var(--v2-latin-font) !important;
-  font-size: var(--v2-eng-size) !important;
+.nasheed-editor-layout .nasheed-main-container .nasheed-display-eng,
+.nasheed-editor-layout .nasheed-main-container .nasheed-display-eng .MuiTypography-root,
+.nasheed-editor-layout .nasheed-main-container .nasheed-display-eng p,
+.nasheed-editor-layout .nasheed-main-container .nasheed-display-eng span {
+  font-family: var(--nasheed-latin-font) !important;
+  font-size: var(--nasheed-eng-size) !important;
   font-weight: 400;
-  line-height: var(--v2-eng-leading) !important;
+  line-height: var(--nasheed-eng-leading) !important;
   letter-spacing: normal;
 }
-.v2-editor-layout .v2-main-container .v2-display-eng p,
-.v2-editor-layout .v2-main-container .v2-display-eng .MuiTypography-root {
+.nasheed-editor-layout .nasheed-main-container .nasheed-display-eng p,
+.nasheed-editor-layout .nasheed-main-container .nasheed-display-eng .MuiTypography-root {
   margin: 0;
 }
 
 /* Match the gap between edit-mode stanza blocks. */
-.v2-editor-layout .v2-edit-body .v2-sequence-block {
+.nasheed-editor-layout .nasheed-edit-body .nasheed-sequence-block {
   margin: 0 auto;
 }
-.v2-editor-layout .v2-edit-body .v2-sequence-block + .MuiBox-root {
+.nasheed-editor-layout .nasheed-edit-body .nasheed-sequence-block + .MuiBox-root {
   margin-top: 4px;
 }
 
 /* Textarea typography must override the generic .container textarea,
    while preserving language-specific MUI sx fonts for Urdu. */
-.v2-editor-layout .v2-edit-body .v2-arab textarea.MuiInputBase-input {
-  font-size: var(--v2-arab-size);
-  line-height: var(--v2-arab-leading);
+.nasheed-editor-layout .nasheed-edit-body .nasheed-arab textarea.MuiInputBase-input {
+  font-size: var(--nasheed-arab-size);
+  line-height: var(--nasheed-arab-leading);
 }
-.v2-editor-layout .v2-edit-body .v2-rom textarea.MuiInputBase-input {
-  font-size: var(--v2-rom-size);
-  line-height: var(--v2-rom-leading);
+.nasheed-editor-layout .nasheed-edit-body .nasheed-rom textarea.MuiInputBase-input {
+  font-size: var(--nasheed-rom-size);
+  line-height: var(--nasheed-rom-leading);
 }
-.v2-editor-layout .v2-edit-body .v2-eng textarea.MuiInputBase-input {
-  font-size: var(--v2-eng-size);
-  line-height: var(--v2-eng-leading);
+.nasheed-editor-layout .nasheed-edit-body .nasheed-eng textarea.MuiInputBase-input {
+  font-size: var(--nasheed-eng-size);
+  line-height: var(--nasheed-eng-leading);
 }
 
 @media (max-width: 850px) {
-  .v2-editor-layout .v2-display-stanza { margin-bottom: 20px; }
-  .v2-editor-layout .v2-display-stanza .v2-display-line { margin-bottom: 10px; }
+  .nasheed-editor-layout .nasheed-display-stanza { margin-bottom: 20px; }
+  .nasheed-editor-layout .nasheed-display-stanza .nasheed-display-line { margin-bottom: 10px; }
 }
 
 /* =========================================
-   V2 EDIT MODE — TITLE SPACING
+   EDIT MODE — TITLE SPACING
    ========================================= */
 
 /* Keep the Arabic and English titles close together */
-.v2-main-container .v2-edit-title {
+.nasheed-main-container .nasheed-edit-title {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -623,7 +555,7 @@ body {
 }
 
 /* Override the generic textarea styling */
-.v2-main-container .v2-edit-title textarea {
+.nasheed-main-container .nasheed-edit-title textarea {
   display: block;
   width: 100%;
   margin: 0;
@@ -634,28 +566,28 @@ body {
 }
 
 /* Arabic title */
-.v2-main-container .v2-edit-title textarea:first-child {
+.nasheed-main-container .nasheed-edit-title textarea:first-child {
   font-family: "Amiri", serif;
 }
 
 /* English / transliterated title */
-.v2-main-container .v2-edit-title textarea:nth-child(2) {
+.nasheed-main-container .nasheed-edit-title textarea:nth-child(2) {
   font-family: "Cormorant Garamond", serif;
   line-height: 1.2;
 }
 
 /* Add breathing room between the title and first stanza */
-.v2-main-container .v2-edit-body {
+.nasheed-main-container .nasheed-edit-body {
   margin-top: 2.5rem;
 }
 
 /* Avoid extra spacing inherited from the generic body */
-.v2-main-container .v2-edit-body {
+.nasheed-main-container .nasheed-edit-body {
   padding-top: 0;
 }
 
 /* Arabic and English title spacing */
-.v2-edit-title {
+.nasheed-edit-title {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -663,15 +595,15 @@ body {
 }
 
 /* Remove spacing from MUI TextField wrappers */
-.v2-edit-title .MuiFormControl-root,
-.v2-edit-title .MuiInputBase-root {
+.nasheed-edit-title .MuiFormControl-root,
+.nasheed-edit-title .MuiInputBase-root {
   margin: 0 !important;
   padding: 0 !important;
   min-height: 0;
 }
 
 /* Consistent textarea styling */
-.v2-edit-title textarea.MuiInputBase-input {
+.nasheed-edit-title textarea.MuiInputBase-input {
   display: block;
   padding: 0 !important;
   margin: 0 !important;
@@ -682,14 +614,14 @@ body {
 }
 
 /* Arabic title */
-.v2-edit-title .v2-arab textarea {
+.nasheed-edit-title .nasheed-arab textarea {
   font-family: "Amiri", serif !important;
   font-size: 2rem !important;
   line-height: 1.4 !important;
 }
 
 /* English title */
-.v2-edit-title .v2-eng textarea {
+.nasheed-edit-title .nasheed-eng textarea {
   font-family: "Cormorant Garamond", serif !important;
   font-size: 2rem !important;
   font-weight: 400 !important;
@@ -698,7 +630,7 @@ body {
 
 /* Match edit-mode title styling to display mode */
 
-.v2-edit-title {
+.nasheed-edit-title {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -706,7 +638,7 @@ body {
   margin-bottom: 0;
 }
 
-.v2-edit-title textarea {
+.nasheed-edit-title textarea {
   display: block;
   width: 100%;
   min-height: 0;
@@ -729,7 +661,7 @@ body {
 }
 
 /* Arabic title */
-.v2-edit-title textarea.v2-title-arab {
+.nasheed-edit-title textarea.nasheed-title-arab {
   font-family: "Amiri", serif !important;
   font-size: clamp(1.9rem, 3vw, 3rem);
   font-weight: 400 !important;
@@ -737,7 +669,7 @@ body {
 }
 
 /* English / transliterated title */
-.v2-edit-title textarea.v2-title-eng {
+.nasheed-edit-title textarea.nasheed-title-eng {
   font-family: "Cormorant Garamond", "Cormorant", serif !important;
   font-size: clamp(1.9rem, 3vw, 3rem);
   font-weight: 400 !important;
@@ -745,30 +677,30 @@ body {
 }
 
 /* Space between title and first editable stanza */
-.v2-edit-body {
+.nasheed-edit-body {
   margin-top: 2.5rem;
 }
 
 /* Arabic lyrics in edit mode */
-.v2-edit-line .v2-arab .MuiInputBase-input {
+.nasheed-edit-line .nasheed-arab .MuiInputBase-input {
   font-family: "Amiri", serif !important;
   font-weight: 400;
   line-height: 1.8;
 }
 
 /* Urdu lyrics in edit mode */
-.v2-edit-line .v2-arab.v2-edit-urdu .MuiInputBase-input {
+.nasheed-edit-line .nasheed-arab.nasheed-edit-urdu .MuiInputBase-input {
   font-family: "Noto Nastaliq Urdu", serif !important;
   font-weight: 400;
   line-height: 2.4;
 }
 
-.v2-edit-title textarea.v2-title-arab.v2-title-urdu {
+.nasheed-edit-title textarea.nasheed-title-arab.nasheed-title-urdu {
   font-family: "Noto Nastaliq Urdu", serif !important;
   line-height: 2;
 }
 
-p.v2-title-arab.v2-title-urdu {
+p.nasheed-title-arab.nasheed-title-urdu {
   font-family: "Noto Nastaliq Urdu", serif !important;
   line-height: 2;
 }

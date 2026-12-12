@@ -82,7 +82,7 @@ const Home = () => {
           : "";
 
         const requests = [
-          fetch(`${baseURL}/nasheedV2${queryParam}`),
+          fetch(`${baseURL}/nasheed${queryParam}`),
         ];
 
         if (userId) {
@@ -99,11 +99,7 @@ const Home = () => {
           throw new Error("Failed to fetch nasheeds");
         }
 
-        const nasheedData = await nasheedResponse.json();
-
-        const nasheedList = Array.isArray(nasheedData)
-          ? nasheedData
-          : nasheedData.nasheeds || [];
+        const { nasheeds: nasheedList } = await nasheedResponse.json();
 
         const sorted = [...nasheedList].sort(alphabetize);
 
