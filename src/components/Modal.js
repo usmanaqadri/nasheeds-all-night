@@ -29,6 +29,7 @@ import {
   DeleteOutline,
   LinkOutlined,
   ShareOutlined,
+  StopCircleOutlined,
   SyncOutlined,
   PlayArrow,
   Pause,
@@ -466,8 +467,16 @@ export default function MyModal({
   };
 
 
+  const closeHostedPresentation = sessionMeta?.isLeader
+    ? sessionMeta.onClosePresentation
+    : null;
   const updatePresentationIndex = useCallback(
     (nextIndex) => {
+      if (closeHostedPresentation && nextIndex >= totalScreens) {
+        closeHostedPresentation();
+        return;
+      }
+
       if (isSyncedPerformance) {
         if (nextIndex >= performanceSlides.length) {
           finishPerformance();
@@ -501,18 +510,21 @@ export default function MyModal({
       finishPerformance,
       presentationIndex,
       onPresentationIndexChange,
+      closeHostedPresentation,
+      totalScreens,
     ]
   );
 
 
   const handleSessionAwareCloseRequest = useCallback(() => {
-    if (isSessionMode) {
+    if (closeHostedPresentation) {
+      closeHostedPresentation();
+    } else if (isSessionMode) {
       setShowSessionExitDialog(true);
-      return;
+    } else {
+      onClose();
     }
-
-    onClose();
-  }, [isSessionMode, onClose]);
+  }, [closeHostedPresentation, isSessionMode, onClose]);
 
   const handleUserKeyPress = useCallback(
     (e) => {
@@ -533,7 +545,7 @@ export default function MyModal({
         if (currentIndex >= lastIndex) {
           // Already on the End of Presentation screen
           handleSessionAwareCloseRequest();
-          updatePresentationIndex(0);
+          if (!isSessionMode) updatePresentationIndex(0);
         } else {
           // Advance, including to the empty final screen
           updatePresentationIndex(
@@ -552,6 +564,7 @@ export default function MyModal({
       showSessionExitDialog,
       showDeleteDialog,
       lastIndex,
+      isSessionMode,
       handleSessionAwareCloseRequest,
       updatePresentationIndex,
     ],
@@ -612,7 +625,7 @@ export default function MyModal({
       // Next slide
       if (currentIndex >= lastIndex) {
         handleSessionAwareCloseRequest();
-        updatePresentationIndex(0);
+        if (!isSessionMode) updatePresentationIndex(0);
       } else {
         updatePresentationIndex(Math.min(currentIndex + 1, lastIndex));
       }
@@ -632,6 +645,7 @@ export default function MyModal({
 
   const allowEdit =
     !isMobile &&
+    !isSessionMode &&
     !isSlideshow &&
     nasheed.slug &&
     (user?.admin || nasheed.creatorId === user?.id);
@@ -643,8 +657,8 @@ export default function MyModal({
     (user?.admin || nasheed.creatorId === user?.id);
 
   const canStartSession =
-    isSlideshow && !isSessionMode && _id && token && user?.id &&
-    nasheed.creatorId === user.id;
+    !isSessionMode && _id && token && user?.id &&
+    (isSlideshow ? nasheed.creatorId === user.id : nasheed.isPublic);
 
   const handleStartSession = async (event) => {
     event.stopPropagation();
@@ -652,7 +666,11 @@ export default function MyModal({
 
     setStartingSession(true);
     try {
-      const sessionId = await createLiveSession(_id, token);
+      const sessionId = await createLiveSession(
+        { type: isSlideshow ? "slideshow" : "nasheed", id: _id },
+        token,
+        Math.max(0, Math.min(currentIndex, (isSlideshow ? totalScreens : defaultSlides.length) - 1)),
+      );
       navigate(`/session/${sessionId}`);
     } catch (error) {
       if (error.status === 401) {
@@ -1694,7 +1712,31 @@ export default function MyModal({
           message={shareNotice?.message}
         />
         <div className="modal-right-buttons">
-          {isSessionMode && !isMobile && sessionMeta?.onCopyLink && (
+          {closeHostedPresentation && (
+            <Tooltip
+              placement="top"
+              componentsProps={{
+                tooltip: {
+                  sx: {
+                    fontSize: "12px",
+                    padding: "5px 10px",
+                  },
+                },
+              }}
+              title="End session">
+              <IconButton
+                aria-label="End session"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setShowSessionExitDialog(true);
+                }}
+                sx={buttonStyles}
+              >
+                <StopCircleOutlined fontSize="large" />
+              </IconButton>
+            </Tooltip>
+          )}
+          {isSessionMode && sessionMeta?.onCopyLink && (
             <Tooltip
               placement="top"
               componentsProps={{
@@ -1809,13 +1851,14 @@ export default function MyModal({
                 },
               },
             }}
-            title="Close"
+            title={closeHostedPresentation ? "Close presentation" : "Close"}
           >
             <IconButton
               sx={{
                 ...buttonStyles,
-                marginLeft: shareUrl || allowEdit || allowSlideshowManage ? "0" : "30px",
+                marginLeft: isSessionMode || shareUrl || allowEdit || allowSlideshowManage ? "0" : "30px",
               }}
+              aria-label={closeHostedPresentation ? "Close presentation" : "Close"}
               onClick={handleCloseClick}
             >
               <Close fontSize="large" style={{ color: "white" }} />
@@ -1835,14 +1878,6 @@ export default function MyModal({
                 </div>
               )}
 
-              {isSessionMode && (
-                <div className="modal-session-meta">
-                  <span>Live session</span>
-                  <strong className="modal-session-code">
-                    {sessionMeta?.sessionCode}
-                  </strong>
-                </div>
-              )}
             </h1>
           ) : (
             <div className="modal-nasheed-title">
@@ -1855,6 +1890,14 @@ export default function MyModal({
                 {arabTitle}
               </div>
               <div className="modal-title-eng">{engTitle}</div>
+            </div>
+          )}
+          {isSessionMode && (
+            <div className="modal-session-meta">
+              <span>Live session</span>
+              <strong className="modal-session-code">
+                {sessionMeta?.sessionCode}
+              </strong>
             </div>
           )}
         </div>
