@@ -21,6 +21,14 @@
   -webkit-overflow-scrolling: touch;
 }
 
+.App--interior:not(:has(.host-library)) {
+  background-image: none;
+}
+
+.App:has(.host-library) .title a {
+  color: white !important;
+}
+
 .title {
   font-size: 3.7rem;
   font-family: "Cormorant", serif;

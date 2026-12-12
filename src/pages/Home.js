@@ -17,7 +17,7 @@ import {
 } from "../utils/helperFunctions.js";
 import { buildSlideshowModalData } from "../utils/slideshowHelpers.js";
 
-const Home = () => {
+const Home = ({ onPresent } = {}) => {
   const navigate = useNavigate();
   const { search, hash } = useLocation();
   const homeHref = useHref("/");
@@ -186,6 +186,10 @@ const Home = () => {
 
   const handleClick = (index) => () => {
     const selected = results[index];
+    if (onPresent) {
+      onPresent(selected);
+      return;
+    }
     const key = selected.slug || selected._id;
     if (isNasheedTab && key) {
       setLocalSelection(null);
@@ -212,13 +216,13 @@ const Home = () => {
   };
 
   return (
-    <div>
-      <SeoHelmet
+    <div className={onPresent ? "host-library" : undefined}>
+      {!onPresent && <SeoHelmet
         title={"Discover, Read, and Add Beautiful Nasheeds"}
         description={`Explore spiritually enriching nasheeds across languages. View, edit, and contribute`}
         url={`https://dhikrpedia.com`}
         type="website"
-      />
+      />}
       {loading ? (
         <Loader />
       ) : (
@@ -340,7 +344,7 @@ const Home = () => {
           )}
         </>
       )}
-      {selectedNasheed && (
+      {!onPresent && selectedNasheed && (
         <MyModal
           open
           onClose={handleClose}

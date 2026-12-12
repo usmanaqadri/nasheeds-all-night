@@ -71,7 +71,7 @@ const CreateSession = () => {
     setCreatingId(slideshowId);
 
     try {
-      const sessionId = await createLiveSession(slideshowId, token);
+      const sessionId = await createLiveSession({ type: "slideshow", id: slideshowId }, token);
       navigate(`/session/${sessionId}`);
     } catch (error) {
       if (error.status === 401) {
