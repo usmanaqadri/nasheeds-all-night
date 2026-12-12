@@ -39,7 +39,14 @@ async function openLibrary({
       if (url.includes("/slideshow")) {
         return { slideshows };
       }
-      return [{ _id: "nasheed-1", engTitle: "Example Nasheed", slug: "example-nasheed", isPublic: true }];
+      return {
+        nasheeds: [{
+          _id: "nasheed-1",
+          engTitle: "Example Nasheed",
+          slug: "example-nasheed",
+          isPublic: true,
+        }],
+      };
     },
   }));
 

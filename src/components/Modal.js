@@ -32,7 +32,7 @@ import {
 } from "@mui/icons-material";
 import "./Modal.css";
 import { generatePDF } from "../utils/generatePDF";
-import { nasheedText, SnackbarAlert } from "../utils/helperFunctions";
+import { SnackbarAlert } from "../utils/helperFunctions";
 import { useAuth } from "./AuthContext";
 import { FootnotePopper } from "./FootnotePopper";
 import { createLiveSession } from "../utils/liveSession";
@@ -111,7 +111,6 @@ export default function MyModal({
 }) {
   const { user, expireSession } = useAuth();
   const navigate = useNavigate();
-  const isV2 = nasheed?.schemaVersion === 2;
   const isSlideshow = nasheed?.type === "slideshow";
   const slideshowSections = nasheed?.slides || [];
   const slideshowScreens = useMemo(
@@ -126,33 +125,19 @@ export default function MyModal({
     ),
     [slideshowScreens],
   );
-  const isSlideBased = isV2 || isSlideshow;
 
   const defaultSlides = useMemo(
     () => getNasheedSlides(nasheed),
     [nasheed]
   );
   const {
-    arab = [],
     arabTitle,
     engTitle,
-    eng = [],
-    rom = [],
     _id,
     footnotes = [],
   } = nasheed;
   const isSessionMode = Boolean(sessionMeta);
   const token = localStorage.getItem("token");
-  console.log("Performance hook inputs:", {
-    nasheedId: _id,
-    open,
-    isV2,
-    schemaVersion: nasheed?.schemaVersion,
-    isSlideshow,
-    isSessionMode,
-    hasToken: Boolean(token),
-    enabled: open && isV2 && !isSlideshow && !isSessionMode,
-  });
   const {
     performance,
     isActive: isPerformanceActive,
@@ -167,7 +152,7 @@ export default function MyModal({
     error: performanceError,
   } = usePerformance({
     nasheedId: _id,
-    enabled: open && isV2 && !isSlideshow && !isSessionMode,
+    enabled: open && !isSlideshow && !isSessionMode,
     token,
   });
   const performanceSlides = useMemo(
@@ -185,7 +170,6 @@ export default function MyModal({
   const totalScreens = isSlideshow
     ? slideshowScreens.length
     : slides.length;
-  const engWFootnote = [...eng];
   const [counter, setCounter] = useState(0);
   const [previewSlide, setPreviewSlide] = useState(null);
   const [loadingPDF, setLoadingPDF] = useState(false);
@@ -371,54 +355,16 @@ export default function MyModal({
     : typeof presentationIndex === "number"
       ? presentationIndex
       : counter;
-  const slideStep = isSlideBased ? 1 : 2;
-
-  const currentSlideIndex = isSlideBased
-    ? currentIndex
-    : Math.floor(currentIndex / 2);
-
   const currentSlide = isSlideshow
-    ? slideshowScreens[currentSlideIndex]
-    : slides[currentSlideIndex];
+    ? slideshowScreens[currentIndex]
+    : slides[currentIndex];
 
-  const currentScreen = currentSlideIndex + 1;
+  const currentScreen = currentIndex + 1;
 
-  const lastIndex = isSlideBased ? totalScreens : (nasheed.eng || []).length;
-  if (!isV2) {
-    footnotes.forEach((note, i) => {
-      const verseIndex = note.verseIndex;
-      const original = engWFootnote[verseIndex] || "";
-      const [_start, end] = note.range;
+  const lastIndex = totalScreens;
 
-      const supTag =
-        mode === "scroll"
-          ? `<sup style="cursor:pointer; color:#6faeec; pointer-events:auto; touch-action:manipulation; padding:0 2px;" data-idx="${i}">${i + 1
-          }</sup>`
-          : `<sup>${i + 1}</sup>`;
-
-      // Track offset per verse to avoid interference across verses
-      if (!engWFootnote._offsets) {
-        engWFootnote._offsets = {};
-      }
-
-      if (!engWFootnote._offsets[verseIndex]) {
-        engWFootnote._offsets[verseIndex] = 0;
-      }
-
-      const offset = engWFootnote._offsets[verseIndex];
-      const adjustedEnd = end + offset;
-
-      engWFootnote[verseIndex] =
-        original.slice(0, adjustedEnd) + supTag + original.slice(adjustedEnd);
-
-      engWFootnote._offsets[verseIndex] += supTag.length;
-    });
-  }
-
-  const v2FootnotesByLine = useMemo(() => {
+  const footnotesByLine = useMemo(() => {
     const map = new Map();
-
-    if (!isV2) return map;
 
     footnotes.forEach((note, index) => {
       const key = String(note.lineId);
@@ -434,16 +380,14 @@ export default function MyModal({
     });
 
     return map;
-  }, [isV2, footnotes]);
+  }, [footnotes]);
 
-  const v2FirstFootnoteSlide = useMemo(() => {
+  const firstFootnoteSlide = useMemo(() => {
     const firstOccurrence = new Map();
-
-    if (!isV2) return firstOccurrence;
 
     slides.forEach((slide, slideIndex) => {
       slide.lines.forEach((line) => {
-        const notes = v2FootnotesByLine.get(String(line._id)) || [];
+        const notes = footnotesByLine.get(String(line._id)) || [];
 
         notes.forEach((note) => {
           if (!firstOccurrence.has(note.footnoteIndex)) {
@@ -454,7 +398,7 @@ export default function MyModal({
     });
 
     return firstOccurrence;
-  }, [isV2, slides, v2FootnotesByLine]);
+  }, [slides, footnotesByLine]);
 
   const slideshowFirstFootnoteScreen = useMemo(() => {
     const firstOccurrence = new Map();
@@ -481,34 +425,6 @@ export default function MyModal({
 
     return firstOccurrence;
   }, [isSlideshow, slideshowScreens]);
-
-  const Footer = () => {
-    const footnoteIdxs = footnotes.map((note) => note.verseIndex);
-    const footnoteDivs = [];
-
-    if (
-      !(
-        footnoteIdxs.includes(currentIndex) ||
-        footnoteIdxs.includes(currentIndex + 1)
-      )
-    ) {
-      return;
-    }
-
-    for (let i = 0; i < footnotes.length; i++) {
-      if (footnotes[i].verseIndex < currentIndex) continue;
-      else if (footnotes[i].verseIndex > currentIndex + 1) break;
-      else {
-        footnoteDivs.push(
-          <div key={footnotes[i].content}>
-            <sup>{i + 1}</sup> {footnotes[i].content}
-          </div>,
-        );
-      }
-    }
-
-    return <div className="presentation-footnote-list">{footnoteDivs}</div>;
-  };
 
   const buttonStyles = {
     color: "white",
@@ -577,7 +493,7 @@ export default function MyModal({
       if (e.code === "ArrowLeft") {
         e.preventDefault();
 
-        updatePresentationIndex(Math.max(0, currentIndex - slideStep));
+        updatePresentationIndex(Math.max(0, currentIndex - 1));
 
         setFlashSide("left");
         setTimeout(() => setFlashSide(null), 800);
@@ -593,7 +509,7 @@ export default function MyModal({
         } else {
           // Advance, including to the empty final screen
           updatePresentationIndex(
-            Math.min(currentIndex + slideStep, lastIndex),
+            Math.min(currentIndex + 1, lastIndex),
           );
         }
 
@@ -607,10 +523,7 @@ export default function MyModal({
       disablePresentationControls,
       showSessionExitDialog,
       showDeleteDialog,
-      slideStep,
-      isV2,
-      slides.length,
-      eng.length,
+      lastIndex,
       handleSessionAwareCloseRequest,
       updatePresentationIndex,
     ],
@@ -632,30 +545,6 @@ export default function MyModal({
       };
     }
   }, [mode, handleUserKeyPress]);
-
-  useEffect(() => {
-    const handler = (e) => {
-      const footnoteTarget = e.target?.closest?.("sup[data-idx]");
-
-      if (footnoteTarget?.dataset?.idx) {
-        e.preventDefault?.();
-        e.stopPropagation?.();
-        setOpenFootnote(parseInt(footnoteTarget.dataset.idx, 10));
-        setAnchorEl(footnoteTarget);
-      }
-    };
-
-    const container = document.querySelector(".text-container");
-    container?.addEventListener("click", handler);
-    container?.addEventListener("touchend", handler, { passive: false });
-    container?.addEventListener("pointerup", handler);
-
-    return () => {
-      container?.removeEventListener("click", handler);
-      container?.removeEventListener("touchend", handler);
-      container?.removeEventListener("pointerup", handler);
-    };
-  }, [currentIndex, mode]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -688,7 +577,7 @@ export default function MyModal({
 
     if (clickX < rect.width / 2) {
       // Previous slide
-      updatePresentationIndex(Math.max(0, currentIndex - slideStep));
+      updatePresentationIndex(Math.max(0, currentIndex - 1));
 
       setFlashSide("left");
     } else {
@@ -697,7 +586,7 @@ export default function MyModal({
         handleSessionAwareCloseRequest();
         updatePresentationIndex(0);
       } else {
-        updatePresentationIndex(Math.min(currentIndex + slideStep, lastIndex));
+        updatePresentationIndex(Math.min(currentIndex + 1, lastIndex));
       }
 
       setFlashSide("right");
@@ -713,31 +602,10 @@ export default function MyModal({
     }
   };
 
-  const currentSlideshowSection = (() => {
-    if (!isSlideshow || slideshowSections.length === 0) {
-      return null;
-    }
-
-    let verseCursor = 0;
-
-    for (const section of slideshowSections) {
-      const sectionLength = section.verses?.length || 0;
-      if (
-        currentIndex >= verseCursor &&
-        currentIndex < verseCursor + sectionLength
-      ) {
-        return section;
-      }
-      verseCursor += sectionLength;
-    }
-
-    return slideshowSections[slideshowSections.length - 1] || null;
-  })();
-
   const allowEdit =
     !isMobile &&
     !isSlideshow &&
-    _id &&
+    nasheed.slug &&
     (user?.admin || nasheed.creatorId === user?.id);
   const allowSlideshowManage =
     !isMobile &&
@@ -749,60 +617,6 @@ export default function MyModal({
   const canStartSession =
     isSlideshow && !isSessionMode && _id && token && user?.id &&
     nasheed.creatorId === user.id;
-
-  const getSlideshowSectionForVerse = (verseIndex) => {
-    if (!isSlideshow || slideshowSections.length === 0) {
-      return null;
-    }
-
-    let verseCursor = 0;
-
-    for (const section of slideshowSections) {
-      const sectionLength = section.verses?.length || 0;
-
-      if (
-        verseIndex >= verseCursor &&
-        verseIndex < verseCursor + sectionLength
-      ) {
-        return section;
-      }
-
-      verseCursor += sectionLength;
-    }
-
-    return null;
-  };
-
-  const renderVerseBlock = (verseIndex) => {
-    if (verseIndex >= eng.length || verseIndex < 0) {
-      return null;
-    }
-
-    const layout =
-      getSlideshowSectionForVerse(verseIndex)?.layout || "arab-rom-eng";
-    const showArab = layout.includes("arab");
-    const showRom = layout.includes("rom");
-    const showEng = layout.includes("eng");
-
-    return (
-      <div className="paragraph">
-        {showArab && <p className="arabText">{arab[verseIndex]}</p>}
-        {showRom && (
-          <p className="engText">
-            <em dangerouslySetInnerHTML={{ __html: rom[verseIndex] }} />
-          </p>
-        )}
-        {showEng && (
-          <p
-            className="engText"
-            dangerouslySetInnerHTML={{
-              __html: engWFootnote[verseIndex],
-            }}
-          />
-        )}
-      </div>
-    );
-  };
 
   const handleStartSession = async (event) => {
     event.stopPropagation();
@@ -892,10 +706,10 @@ export default function MyModal({
     sessionMeta?.onLeaveSession?.();
   };
 
-  const renderV2EnglishWithFootnotes = (line, slideIndex) => {
+  const renderNasheedEnglishWithFootnotes = (line, slideIndex) => {
     const text = line.eng || "";
-    const notes = (v2FootnotesByLine.get(String(line._id)) || []).filter(
-      (note) => v2FirstFootnoteSlide.get(note.footnoteIndex) === slideIndex,
+    const notes = (footnotesByLine.get(String(line._id)) || []).filter(
+      (note) => firstFootnoteSlide.get(note.footnoteIndex) === slideIndex,
     );
 
     if (!notes.length) return text;
@@ -1014,7 +828,7 @@ export default function MyModal({
     );
   };
 
-  const renderV2Slide = (slide, slideIndex) => {
+  const renderNasheedSlide = (slide, slideIndex) => {
     if (!slide) return null;
 
     if (
@@ -1047,23 +861,23 @@ export default function MyModal({
 
         {line.eng && (
           <p className="engText">
-            {renderV2EnglishWithFootnotes(line, slideIndex)}
+            {renderNasheedEnglishWithFootnotes(line, slideIndex)}
           </p>
         )}
       </div>
     ));
   };
 
-  const renderV2Footer = () => {
+  const renderNasheedFooter = () => {
     if (!currentSlide) return null;
 
     const seen = new Set();
     const notes = [];
 
     currentSlide.lines.forEach((line) => {
-      const lineNotes = (v2FootnotesByLine.get(String(line._id)) || []).filter(
+      const lineNotes = (footnotesByLine.get(String(line._id)) || []).filter(
         (note) =>
-          v2FirstFootnoteSlide.get(note.footnoteIndex) === currentSlideIndex,
+          firstFootnoteSlide.get(note.footnoteIndex) === currentIndex,
       );
 
       lineNotes.forEach((note) => {
@@ -1101,7 +915,7 @@ export default function MyModal({
 
         const key = `${screen.section.id}:${note._id || note.footnoteIndex}`;
 
-        return slideshowFirstFootnoteScreen.get(key) === currentSlideIndex;
+        return slideshowFirstFootnoteScreen.get(key) === currentIndex;
       })
       .sort((a, b) => (a.range?.[1] ?? 0) - (b.range?.[1] ?? 0));
 
@@ -1152,7 +966,7 @@ export default function MyModal({
 
         const key = `${screen.section.id}:${note._id || note.footnoteIndex}`;
 
-        return slideshowFirstFootnoteScreen.get(key) === currentSlideIndex;
+        return slideshowFirstFootnoteScreen.get(key) === currentIndex;
       });
 
     if (!notes.length) return null;
@@ -1806,7 +1620,7 @@ export default function MyModal({
               <IconButton
                 onClick={(e) => e.stopPropagation()}
                 component={Link}
-                to={isV2 ? `/${nasheed.slug}` : `/${_id}`}
+                to={`/${nasheed.slug}`}
                 sx={buttonStyles}
               >
                 <EditNote fontSize="large" style={{ color: "white" }} />
@@ -1888,13 +1702,8 @@ export default function MyModal({
             <div className="body presentation-body">
               {isSlideshow ? (
                 renderSlideshowScreen(currentSlide)
-              ) : isV2 ? (
-                renderV2Slide(currentSlide, currentSlideIndex)
               ) : (
-                <>
-                  {renderVerseBlock(currentIndex)}
-                  {renderVerseBlock(currentIndex + 1)}
-                </>
+                renderNasheedSlide(currentSlide, currentIndex)
               )}
             </div>
 
@@ -1905,10 +1714,8 @@ export default function MyModal({
               <div className="presentation-footnotes">
                 {isSlideshow ? (
                   renderSlideshowFooter(currentSlide)
-                ) : isV2 ? (
-                  renderV2Footer()
                 ) : (
-                  <Footer />
+                  renderNasheedFooter()
                 )}
               </div>
 
@@ -1972,7 +1779,7 @@ export default function MyModal({
                       onChange={(_, slide) => setPreviewSlide(slide)}
                       onChangeCommitted={(_, slide) => {
                         setPreviewSlide(null);
-                        const nextIndex = (slide - 1) * slideStep;
+                        const nextIndex = slide - 1;
                         if (nextIndex !== currentIndex) updatePresentationIndex(nextIndex);
                       }}
                       onTouchCancel={() => setPreviewSlide(null)}
@@ -2031,73 +1838,67 @@ export default function MyModal({
               >
                 {isSlideshow
                   ? renderSlideshowReading()
-                  : isV2
-                    ? slides.map((slide, index) => {
-                      const isCurrent =
-                        isSyncedPerformance &&
-                        index === performanceIndex;
+                  : slides.map((slide, index) => {
+                    const isCurrent =
+                      isSyncedPerformance &&
+                      index === performanceIndex;
 
-                      return (
-                        <div
-                          key={slide.key || index}
-                          ref={(element) => {
-                            if (element) {
-                              readingSlideRefs.current[index] = element;
-                            } else {
-                              delete readingSlideRefs.current[index];
-                            }
-                          }}
-                          className={[
-                            "translation-container",
-                            isSyncedPerformance
-                              ? "performance-reading-slide"
-                              : "",
-                            isCurrent
-                              ? "performance-reading-active"
-                              : "",
-                          ].filter(Boolean).join(" ")}
-                          aria-current={isCurrent ? "true" : undefined}
-                        >
-                          {isSyncedPerformance &&
-                            slide.lines.length === 0 &&
-                            slide.cueIndex !== -1 && (
-                              <div className="performance-reading-interlude">
-                                Interlude
-                              </div>
-                            )}
-
-                          {renderV2Slide(slide, index)}
-
-                          {isSyncedPerformance && (
-                            <button
-                              type="button"
-                              className="performance-reading-seek"
-                              onClick={(event) => {
-                                event.stopPropagation();
-
-                                if (slide.cueIndex === -1) {
-                                  seekToIntro(true);
-                                } else {
-                                  seekToTime(slide.startMs, true);
-                                }
-                              }}
-                              aria-label={
-                                slide.cueIndex === -1
-                                  ? "Play from introduction"
-                                  : `Play from performance slide ${index + 1}`
-                              }
-                            >
-                              <PlayArrow fontSize="inherit" />
-                            </button>
+                    return (
+                      <div
+                        key={slide.key || index}
+                        ref={(element) => {
+                          if (element) {
+                            readingSlideRefs.current[index] = element;
+                          } else {
+                            delete readingSlideRefs.current[index];
+                          }
+                        }}
+                        className={[
+                          "translation-container",
+                          isSyncedPerformance
+                            ? "performance-reading-slide"
+                            : "",
+                          isCurrent
+                            ? "performance-reading-active"
+                            : "",
+                        ].filter(Boolean).join(" ")}
+                        aria-current={isCurrent ? "true" : undefined}
+                      >
+                        {isSyncedPerformance &&
+                          slide.lines.length === 0 &&
+                          slide.cueIndex !== -1 && (
+                            <div className="performance-reading-interlude">
+                              Interlude
+                            </div>
                           )}
-                        </div>
-                      );
-                    })
-                    : nasheedText({
-                      arab,
-                      eng: engWFootnote,
-                      rom,
-                    })}
+
+                        {renderNasheedSlide(slide, index)}
+
+                        {isSyncedPerformance && (
+                          <button
+                            type="button"
+                            className="performance-reading-seek"
+                            onClick={(event) => {
+                              event.stopPropagation();
+
+                              if (slide.cueIndex === -1) {
+                                seekToIntro(true);
+                              } else {
+                                seekToTime(slide.startMs, true);
+                              }
+                            }}
+                            aria-label={
+                              slide.cueIndex === -1
+                                ? "Play from introduction"
+                                : `Play from performance slide ${index + 1}`
+                            }
+                          >
+                            <PlayArrow fontSize="inherit" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
               </div>
             </div>
 

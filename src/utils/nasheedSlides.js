@@ -1,31 +1,6 @@
 export function getNasheedSlides(nasheed) {
   if (!nasheed) return [];
 
-  // V1: preserve existing two-line presentation behavior
-  if (nasheed.schemaVersion !== 2) {
-    const slides = [];
-
-    for (let i = 0; i < (nasheed.eng || []).length; i += 2) {
-      const lines = [i, i + 1]
-        .filter((index) => index < nasheed.eng.length)
-        .map((index) => ({
-          _id: String(index),
-          arab: nasheed.arab?.[index] || "",
-          rom: nasheed.rom?.[index] || "",
-          eng: nasheed.eng?.[index] || "",
-          originalIndex: index,
-        }));
-
-      slides.push({
-        type: "stanza",
-        lines,
-      });
-    }
-
-    return slides;
-  }
-
-  // V2: resolve stanza and refrain references
   const stanzaMap = new Map(
     (nasheed.stanzas || []).map((stanza) => [String(stanza._id), stanza]),
   );

@@ -16,7 +16,7 @@ const getMaps = (nasheed) => ({
   refrains: new Map((nasheed?.refrains || []).map((r) => [idOf(r._id), r])),
 });
 
-// Resolve a V2 sequence occurrence to its source lines, preserving source order.
+// Resolve a sequence occurrence to its source lines, preserving source order.
 const sourceLinesForOccurrence = (item, maps) => {
   if (item.type === "stanza") {
     return maps.stanzas.get(idOf(item.stanzaId))?.lines || [];
@@ -25,7 +25,7 @@ const sourceLinesForOccurrence = (item, maps) => {
     const refrain = maps.refrains.get(idOf(item.refrainId));
     if (!refrain) return [];
     const lines = maps.stanzas.get(idOf(refrain.stanzaId))?.lines || [];
-    // Existing V2 convention: [] means all source-stanza lines.
+    // An empty line selection means all source-stanza lines.
     if (!refrain.lineIds?.length) return lines;
     const allowed = new Set(refrain.lineIds.map(idOf));
     return lines.filter((line) => allowed.has(idOf(line.id || line._id)));
@@ -35,7 +35,7 @@ const sourceLinesForOccurrence = (item, maps) => {
 
 // Create independent slideshow blocks from the original performance sequence.
 // Repeated refrain occurrences become separate blocks with separate line selections.
-export const buildBlocksFromNasheedV2 = (nasheed) => {
+export const buildBlocksFromNasheed = (nasheed) => {
   const maps = getMaps(nasheed);
   return (nasheed?.sequence || []).flatMap((item) => {
     if (item.type !== "stanza" && item.type !== "refrain") return [];
@@ -177,7 +177,6 @@ export const buildSlideshowPayload = ({ title, slides, creatorId }) => ({
 
 export const buildSlideshowModalData = (slideshow, nasheedMap = {}) => {
   const hydratedSlides = hydrateSlides(slideshow.slides || [], nasheedMap);
-  const verses = hydratedSlides.flatMap((slide) => slide.verses);
   return {
     _id: slideshow._id,
     type: "slideshow",
@@ -185,9 +184,6 @@ export const buildSlideshowModalData = (slideshow, nasheedMap = {}) => {
     arabTitle: "Slideshow",
     subtitle: `${hydratedSlides.length} item${hydratedSlides.length === 1 ? "" : "s"}`,
     creatorId: slideshow.creatorId,
-    arab: verses.map((verse) => sanitizeArabic(verse.arab)),
-    rom: verses.map((verse) => verse.rom),
-    eng: verses.map((verse) => verse.eng),
     footnotes: [],
     slides: hydratedSlides.map((slide, index) => ({
       ...slide,

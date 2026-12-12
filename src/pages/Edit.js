@@ -1,6 +1,6 @@
 import React from "react";
-import NasheedV2Editor from "../components/NasheedV2Editor";
+import NasheedEditor from "../components/NasheedEditor";
 
 export default function Edit() {
-  return <NasheedV2Editor mode="edit" />;
+  return <NasheedEditor mode="edit" />;
 }

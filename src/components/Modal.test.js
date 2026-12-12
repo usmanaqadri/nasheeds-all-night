@@ -4,7 +4,19 @@ import { MemoryRouter } from "react-router-dom";
 import { AuthProvider } from "./AuthContext";
 import MyModal from "./Modal";
 
-test("the presentation slider jumps between two-line nasheed slides", () => {
+const exampleNasheed = {
+  engTitle: "Example nasheed",
+  stanzas: [
+    { _id: "first", lines: [{ _id: "1", eng: "First line" }, { _id: "2", eng: "Second line" }] },
+    { _id: "second", lines: [{ _id: "3", eng: "Third line" }] },
+  ],
+  sequence: [
+    { type: "stanza", stanzaId: "first" },
+    { type: "stanza", stanzaId: "second" },
+  ],
+};
+
+test("the presentation slider jumps between nasheed stanzas without a version marker", () => {
   render(
     <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <AuthProvider>
@@ -12,10 +24,7 @@ test("the presentation slider jumps between two-line nasheed slides", () => {
           open
           onClose={() => {}}
           forcePresentationMode
-          nasheed={{
-            engTitle: "Example nasheed",
-            eng: ["First line", "Second line", "Third line"],
-          }}
+          nasheed={exampleNasheed}
         />
       </AuthProvider>
     </MemoryRouter>,
@@ -77,10 +86,10 @@ test.each([
           open
           onClose={onClose}
           forcePresentationMode
-          presentationIndex={2}
+          presentationIndex={1}
           onPresentationIndexChange={onPresentationIndexChange}
           sessionMeta={{ isLeader }}
-          nasheed={{ engTitle: "Example nasheed", eng: ["First", "Second", "Third"] }}
+          nasheed={exampleNasheed}
         />
       </AuthProvider>
     </MemoryRouter>,
