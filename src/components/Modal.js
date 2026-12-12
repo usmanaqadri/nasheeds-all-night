@@ -160,6 +160,7 @@ export default function MyModal({
     activeCueIndex,
     togglePlayback,
     seekToCue,
+    seekToIntro,
     seekToTime,
     finish: finishPerformance,
     stop: stopPerformance,
@@ -520,6 +521,7 @@ export default function MyModal({
     },
   };
 
+
   const updatePresentationIndex = useCallback(
     (nextIndex) => {
       if (isSyncedPerformance) {
@@ -531,7 +533,11 @@ export default function MyModal({
         const slide = performanceSlides[nextIndex];
 
         if (slide) {
-          seekToTime(slide.startMs);
+          if (slide.cueIndex === -1) {
+            seekToIntro();
+          } else {
+            seekToTime(slide.startMs);
+          }
         }
 
         return;
@@ -547,11 +553,13 @@ export default function MyModal({
       isSyncedPerformance,
       performanceSlides,
       seekToTime,
+      seekToIntro,
       finishPerformance,
       presentationIndex,
       onPresentationIndexChange,
     ]
   );
+
 
   const handleSessionAwareCloseRequest = useCallback(() => {
     if (isSessionMode) {
@@ -2066,9 +2074,18 @@ export default function MyModal({
                               className="performance-reading-seek"
                               onClick={(event) => {
                                 event.stopPropagation();
-                                seekToTime(slide.startMs);
+
+                                if (slide.cueIndex === -1) {
+                                  seekToIntro(true);
+                                } else {
+                                  seekToTime(slide.startMs, true);
+                                }
                               }}
-                              aria-label={`Seek to performance slide ${index + 1}`}
+                              aria-label={
+                                slide.cueIndex === -1
+                                  ? "Play from introduction"
+                                  : `Play from performance slide ${index + 1}`
+                              }
                             >
                               <PlayArrow fontSize="inherit" />
                             </button>
