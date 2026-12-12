@@ -20,14 +20,21 @@ export default function usePerformance({
     const isIntroSelectedRef = useRef(false);
 
     const [performance, setPerformance] = useState(null);
+    const [performances, setPerformances] = useState([]);
+    const [selectedPerformanceId, setSelectedPerformanceId] = useState(null);
+    const [loadingPerformance, setLoadingPerformance] = useState(false);
     const [isActive, setIsActive] = useState(false);
     const [isPlaying, setIsPlaying] = useState(false);
     const [activeCueIndex, setActiveCueIndex] = useState(-1);
     const [error, setError] = useState(null);
 
     // Fetch available performances when the modal opens.
+
     useEffect(() => {
         setPerformance(null);
+        setPerformances([]);
+        setSelectedPerformanceId(null);
+        setLoadingPerformance(false);
         setError(null);
 
         if (!enabled || !nasheedId) return;
@@ -36,7 +43,8 @@ export default function usePerformance({
 
         const fetchPerformances = async () => {
             try {
-                const query = `nasheedId=${encodeURIComponent(nasheedId)}`;
+                const query =
+                    `nasheedId=${encodeURIComponent(nasheedId)}`;
 
                 const response = await fetch(
                     `${baseURL}/performance?${query}`,
@@ -44,51 +52,76 @@ export default function usePerformance({
                 );
 
                 if (!response.ok) {
-                    throw new Error("Failed to fetch performances");
+                    throw new Error(
+                        "Failed to fetch performances"
+                    );
                 }
 
                 const result = await response.json();
 
-                let selected = result.performances?.[0];
+                const available = new Map();
 
-                // Allow creators to test their unpublished performances.
-                if (!selected && token) {
-                    const mineResponse = await fetch(
-                        `${baseURL}/performance/mine?${query}`,
-                        {
-                            headers: {
-                                Authorization: `Bearer ${token}`,
-                            },
-                            signal: controller.signal,
+                for (const item of result.performances || []) {
+                    available.set(item._id, item);
+                }
+
+                // Include the creator's own draft performances.
+                if (token) {
+                    try {
+                        const mineResponse = await fetch(
+                            `${baseURL}/performance/mine?${query}`,
+                            {
+                                headers: {
+                                    Authorization: `Bearer ${token}`,
+                                },
+                                signal: controller.signal,
+                            }
+                        );
+
+                        if (mineResponse.ok) {
+                            const mineResult =
+                                await mineResponse.json();
+
+                            for (
+                                const item of
+                                mineResult.performances || []
+                            ) {
+                                if (!available.has(item._id)) {
+                                    available.set(item._id, item);
+                                }
+                            }
                         }
-                    );
+                    } catch (err) {
+                        if (controller.signal.aborted) return;
 
-                    if (mineResponse.ok) {
-                        const mineResult = await mineResponse.json();
-                        selected = mineResult.performances?.[0];
+                        console.warn(
+                            "Unable to load draft performances",
+                            err
+                        );
                     }
                 }
 
-                if (!selected) return;
+                if (controller.signal.aborted) return;
 
-                // The public list endpoint excludes cues.
-                if (selected.isPublic) {
-                    const detailResponse = await fetch(
-                        `${baseURL}/performance/${selected._id}`,
-                        { signal: controller.signal }
-                    );
+                const list = Array.from(available.values()).sort((a, b) => {
+                    const filenameA = a.source.key.split("/").pop();
+                    const filenameB = b.source.key.split("/").pop();
 
-                    if (!detailResponse.ok) {
-                        throw new Error("Failed to load performance");
-                    }
+                    return filenameA.localeCompare(filenameB, undefined, {
+                        numeric: true,
+                        sensitivity: "base",
+                    });
+                });
 
-                    const detail = await detailResponse.json();
-                    selected = detail.foundPerformance;
-                }
+                setPerformances(list);
 
-                if (!controller.signal.aborted) {
-                    setPerformance(selected);
-                }
+                const initial =
+                    list.find((item) => item.isPublic) ||
+                    list[0];
+
+                setSelectedPerformanceId(
+                    initial?._id || null
+                );
             } catch (err) {
                 if (!controller.signal.aborted) {
                     setError(err.message);
@@ -100,6 +133,74 @@ export default function usePerformance({
 
         return () => controller.abort();
     }, [enabled, nasheedId, token]);
+
+
+    useEffect(() => {
+        setPerformance(null);
+        setError(null);
+        setLoadingPerformance(false);
+
+        if (!enabled || !selectedPerformanceId) return;
+
+        const selected = performances.find(
+            (item) =>
+                item._id === selectedPerformanceId &&
+                String(item.nasheedId) === String(nasheedId)
+        );
+
+        if (!selected) return;
+
+        const controller = new AbortController();
+
+        const loadPerformance = async () => {
+            setLoadingPerformance(true);
+
+            try {
+                let loaded = selected;
+
+                // Public list responses exclude cues.
+                if (selected.isPublic) {
+                    const response = await fetch(
+                        `${baseURL}/performance/${selected._id}`,
+                        { signal: controller.signal }
+                    );
+
+                    if (!response.ok) {
+                        throw new Error(
+                            "Failed to load performance"
+                        );
+                    }
+
+                    const result = await response.json();
+
+                    loaded = result.foundPerformance;
+                }
+
+                if (!controller.signal.aborted) {
+                    setPerformance(loaded);
+                }
+            } catch (err) {
+                if (!controller.signal.aborted) {
+                    setError(err.message);
+                }
+            } finally {
+                if (!controller.signal.aborted) {
+                    setLoadingPerformance(false);
+                }
+            }
+        };
+
+        loadPerformance();
+
+        return () => controller.abort();
+    }, [
+        enabled,
+        nasheedId,
+        selectedPerformanceId,
+        performances,
+    ]);
+
+
 
     // Manage the audio element and its lifecycle.
     useEffect(() => {
@@ -438,6 +539,26 @@ export default function usePerformance({
         setActiveCueIndex(-1);
     }, [cancelIntroDelay]);
 
+    const selectPerformance = useCallback((id) => {
+        if (id === selectedPerformanceId) return;
+
+        const exists = performances.some(
+            (item) => item._id === id
+        );
+
+        if (!exists) return;
+
+        stop();
+
+        setPerformance(null);
+        setLoadingPerformance(true);
+        setSelectedPerformanceId(id);
+    }, [
+        selectedPerformanceId,
+        performances,
+        stop,
+    ]);
+
     const finish = useCallback(() => {
         cancelIntroDelay();
         isIntroSelectedRef.current = false;
@@ -456,6 +577,10 @@ export default function usePerformance({
 
     return {
         performance,
+        performances,
+        selectedPerformanceId,
+        selectPerformance,
+        loadingPerformance,
         isActive,
         isPlaying,
         activeCueIndex,

@@ -19,22 +19,25 @@ import {
     MenuItem,
     Alert,
     Slider,
+    Chip,
 } from "@mui/material";
 
 import {
     PlayArrow,
     Pause,
     DeleteOutline,
+    EditOutlined,
 } from "@mui/icons-material";
 
 import { getNasheedSlides } from "../../utils/nasheedSlides";
-import { getNasheedLineMap } from "../../utils/performanceSlides";
+import { getNasheedLineMap, resolvePerformanceCueLines } from "../../utils/performanceSlides";
 
 import {
     getPerformanceAudioUrl,
     updatePerformance,
 } from "../../utils/performanceApi";
 import PerformanceWaveform from "./PerformanceWaveform";
+import CueLyricsDialog from "./CueLyricsDialog";
 
 const formatTime = (ms) => {
     const value = Math.max(0, Math.round(ms));
@@ -82,8 +85,17 @@ export default function PerformanceEditor({
     const [isPlaying, setIsPlaying] = useState(false);
     const [playbackRate, setPlaybackRate] = useState(1);
     const [editingCue, setEditingCue] = useState(null);
+    const [lyricsCueStartMs, setLyricsCueStartMs] = useState(null);
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState(null);
+
+    const lyricsCue = useMemo(
+        () =>
+            cues.find(
+                (cue) => cue.startMs === lyricsCueStartMs
+            ) || null,
+        [cues, lyricsCueStartMs]
+    );
 
     const audioUrl = getPerformanceAudioUrl(
         performance.source.key
@@ -207,14 +219,35 @@ export default function PerformanceEditor({
                 return;
             }
 
-            setCues((previous) =>
-                [
+            setCues((previous) => {
+                const existingCue = previous.find(
+                    (cue) => cue.startMs === editingCue
+                );
+
+                const selectedIds = new Set(lineIds.map(String));
+
+                const retainedOverrides = (
+                    existingCue?.lineOverrides || []
+                ).filter((override) =>
+                    selectedIds.has(String(override.lineId))
+                );
+
+                const updatedCue = {
+                    ...existingCue,
+                    startMs,
+                    lineIds,
+                    ...(retainedOverrides.length
+                        ? { lineOverrides: retainedOverrides }
+                        : { lineOverrides: undefined }),
+                };
+
+                return [
                     ...previous.filter(
                         (cue) => cue.startMs !== editingCue
                     ),
-                    { startMs, lineIds },
-                ].sort((a, b) => a.startMs - b.startMs)
-            );
+                    updatedCue,
+                ].sort((a, b) => a.startMs - b.startMs);
+            });
 
             setEditingCue(null);
             setMessage(null);
@@ -241,6 +274,31 @@ export default function PerformanceEditor({
             slides.length,
         ]
     );
+
+    const openLyricsEditor = (cue) => {
+        audioRef.current?.pause();
+        setLyricsCueStartMs(cue.startMs);
+    };
+
+    const closeLyricsEditor = () => {
+        setLyricsCueStartMs(null);
+    };
+
+    const applyLyricsOverrides = (startMs, lineOverrides) => {
+        setCues((previous) =>
+            previous.map((cue) =>
+                cue.startMs === startMs
+                    ? {
+                        ...cue,
+                        lineOverrides,
+                    }
+                    : cue
+            )
+        );
+
+        setLyricsCueStartMs(null);
+        setMessage(null);
+    };
 
     const editCue = (cue) => {
         audioRef.current?.pause();
@@ -332,9 +390,12 @@ export default function PerformanceEditor({
                 performance._id,
                 {
                     durationMs,
-                    cues: cues.map(({ startMs, lineIds }) => ({
+                    cues: cues.map(({ startMs, lineIds, lineOverrides }) => ({
                         startMs,
                         lineIds,
+                        ...(lineOverrides?.length
+                            ? { lineOverrides }
+                            : {}),
                     })),
                 }
             );
@@ -357,6 +418,8 @@ export default function PerformanceEditor({
 
     useEffect(() => {
         const handleKeyDown = (event) => {
+            if (lyricsCueStartMs !== null) return;
+
             const target = event.target;
 
             // Do not interfere with form inputs or focused controls.
@@ -454,6 +517,7 @@ export default function PerformanceEditor({
         seekBy,
         selectSlide,
         selectedSlide,
+        lyricsCueStartMs,
     ]);
 
     const activeCue = useMemo(() => {
@@ -630,12 +694,10 @@ export default function PerformanceEditor({
                 </Typography>
 
                 {activeCue?.lineIds.length ? (
-                    activeCue.lineIds.map((id, index) => {
-                        const line = lineMap.get(String(id));
-
+                    resolvePerformanceCueLines(activeCue, lineMap).map((line, index) => {
                         return (
                             <Typography
-                                key={`${id}-${index}`}
+                                key={`${line._id}-${index}`}
                                 dir="rtl"
                                 sx={{
                                     fontSize: "1.5rem",
@@ -808,6 +870,21 @@ export default function PerformanceEditor({
                                                 Edit
                                             </Button>
 
+                                            {cue.lineIds.length > 0 && (
+                                                <Button
+                                                    size="small"
+                                                    startIcon={<EditOutlined />}
+                                                    color={
+                                                        cue.lineOverrides?.length
+                                                            ? "warning"
+                                                            : "primary"
+                                                    }
+                                                    onClick={() => openLyricsEditor(cue)}
+                                                >
+                                                    Edit lyrics
+                                                </Button>
+                                            )}
+
                                             <IconButton
                                                 size="small"
                                                 aria-label="Delete cue"
@@ -818,13 +895,22 @@ export default function PerformanceEditor({
                                         </Stack>
                                     </Stack>
 
-                                    {cue.lineIds.length ? (
-                                        cue.lineIds.map((id, index) => {
-                                            const line = lineMap.get(String(id));
+                                    {cue.lineOverrides?.length > 0 && (
+                                        <Chip
+                                            label="Modified lyrics"
+                                            color="warning"
+                                            size="small"
+                                            variant="outlined"
+                                            sx={{ mb: 1 }}
+                                        />
+                                    )}
+                                    {/* IDK IF THIS IS RIGHT */}
 
+                                    {cue.lineIds.length ? (
+                                        resolvePerformanceCueLines(cue, lineMap).map((line, index) => {
                                             return (
                                                 <Typography
-                                                    key={`${id}-${index}`}
+                                                    key={`${line._id}-${index}`}
                                                     dir="rtl"
                                                     sx={{
                                                         fontSize: "1.3rem",
@@ -835,8 +921,7 @@ export default function PerformanceEditor({
                                                                 : "'Amiri', serif",
                                                     }}
                                                 >
-                                                    {line?.arab || line?.rom || line?.eng ||
-                                                        "Missing lyric"}
+                                                    {line.arab || line.rom || line.eng || ""}
                                                 </Typography>
                                             );
                                         })
@@ -894,6 +979,14 @@ export default function PerformanceEditor({
             >
                 {saving ? "Saving..." : `Save ${cues.length} cues`}
             </Button>
+
+            <CueLyricsDialog
+                open={lyricsCueStartMs !== null && Boolean(lyricsCue)}
+                cue={lyricsCue}
+                lineMap={lineMap}
+                onClose={closeLyricsEditor}
+                onApply={applyLyricsOverrides}
+            />
         </Stack>
     );
 }
