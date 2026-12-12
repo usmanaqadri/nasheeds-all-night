@@ -11,6 +11,10 @@ import {
   DialogActions,
   DialogTitle,
   Button,
+  Menu,
+  MenuItem,
+  ListItemText,
+  ListItemIcon,
 } from "@mui/material";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -29,6 +33,8 @@ import {
   PlayArrow,
   Pause,
   MyLocation,
+  QueueMusic,
+  Check,
 } from "@mui/icons-material";
 import "./Modal.css";
 import { generatePDF } from "../utils/generatePDF";
@@ -97,6 +103,18 @@ const buildSlideshowScreens = (sections = []) => {
   return screens;
 };
 
+const formatPerformanceDuration = (durationMs) => {
+  if (!Number.isFinite(durationMs) || durationMs <= 0) {
+    return "";
+  }
+
+  const totalSeconds = Math.floor(durationMs / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+};
+
 export default function MyModal({
   open,
   onClose,
@@ -140,13 +158,17 @@ export default function MyModal({
   const token = localStorage.getItem("token");
   const {
     performance,
+    performances,
+    selectedPerformanceId,
+    selectPerformance,
+    loadingPerformance,
     isActive: isPerformanceActive,
     isPlaying,
     activeCueIndex,
     togglePlayback,
     seekToCue,
-    seekToIntro,
     seekToTime,
+    seekToIntro,
     finish: finishPerformance,
     stop: stopPerformance,
     error: performanceError,
@@ -193,6 +215,8 @@ export default function MyModal({
   const [showSessionExitDialog, setShowSessionExitDialog] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [startingSession, setStartingSession] = useState(false);
+  const [performanceMenuAnchor, setPerformanceMenuAnchor] =
+    useState(null);
   const performanceIndex = useMemo(() => {
     if (!isSyncedPerformance) return 0;
 
@@ -256,6 +280,10 @@ export default function MyModal({
 
     scrollToPerformanceSlide(performanceIndex);
   }, [performanceIndex, scrollToPerformanceSlide]);
+
+  useEffect(() => {
+    setPerformanceMenuAnchor(null);
+  }, [open, _id]);
 
   useEffect(() => {
     if (
@@ -1332,6 +1360,21 @@ export default function MyModal({
         {flashSide === "left" && <div className="flash-overlay left-flash" />}
         {flashSide === "right" && <div className="flash-overlay right-flash" />}
         <div className="modal-left-buttons">
+          {loadingPerformance && (
+            <Box
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                p: 1,
+              }}
+            >
+              <CircularProgress
+                size={22}
+                sx={{ color: "#e4c878" }}
+              />
+            </Box>
+          )}
           {performance && (
             <Tooltip
               placement="top"
@@ -1374,6 +1417,124 @@ export default function MyModal({
               </IconButton>
             </Tooltip>
           )}
+
+          {performances.length > 1 && (
+            <>
+              <Tooltip
+                placement="top"
+                title="Select performance"
+                componentsProps={{
+                  tooltip: {
+                    sx: {
+                      fontSize: "12px",
+                      padding: "5px 10px",
+                    },
+                  },
+                }}
+              >
+                <IconButton
+                  aria-label="Select performance"
+                  aria-haspopup="menu"
+                  aria-expanded={Boolean(performanceMenuAnchor)}
+                  sx={{
+                    ...buttonStyles,
+                    color: "#e4c878",
+                  }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+
+                    setPerformanceMenuAnchor(
+                      event.currentTarget
+                    );
+                  }}
+                >
+                  <QueueMusic fontSize="large" />
+                </IconButton>
+              </Tooltip>
+
+              <Menu
+                anchorEl={performanceMenuAnchor}
+                open={Boolean(performanceMenuAnchor)}
+                onClose={() => setPerformanceMenuAnchor(null)}
+                onClick={(event) => event.stopPropagation()}
+                PaperProps={{
+                  sx: {
+                    backgroundColor: "#18283e",
+                    color: "white",
+                    minWidth: 240,
+                    maxWidth: 340,
+                    border: "1px solid #e4c87840",
+                    borderRadius: 2,
+                  },
+                }}
+              >
+                {performances.map((item) => {
+                  const isSelected =
+                    item._id === selectedPerformanceId;
+
+                  const duration =
+                    formatPerformanceDuration(
+                      item.durationMs
+                    );
+
+                  return (
+                    <MenuItem
+                      key={item._id}
+                      selected={isSelected}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setPerformanceMenuAnchor(null);
+
+                        if (isSelected) return;
+
+                        setCounter(0);
+                        setPreviewSlide(null);
+                        setAutoFollow(true);
+
+                        selectPerformance(item._id);
+                      }}
+                      sx={{
+                        py: 1.5,
+                        "&.Mui-selected": {
+                          backgroundColor: "#e4c87820",
+                        },
+                        "&.Mui-selected:hover": {
+                          backgroundColor: "#e4c87830",
+                        },
+                      }}
+                    >
+                      <ListItemIcon
+                        sx={{ color: "#e4c878" }}
+                      >
+                        {isSelected && <Check />}
+                      </ListItemIcon>
+
+                      <ListItemText
+                        primary={
+                          item.performer ||
+                          item.title
+                        }
+                        secondary={[
+                          duration,
+                          !item.isPublic
+                            ? "Draft"
+                            : "",
+                        ].filter(Boolean).join(" · ")}
+                        primaryTypographyProps={{
+                          fontSize: "1.5rem",
+                        }}
+                        secondaryTypographyProps={{
+                          fontSize: "1.2rem",
+                          color: "#ffffff99",
+                        }}
+                      />
+                    </MenuItem>
+                  );
+                })}
+              </Menu>
+            </>
+          )}
+
           {canStartSession && (
             <Tooltip
               placement="top"
