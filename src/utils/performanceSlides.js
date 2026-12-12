@@ -1,3 +1,4 @@
+
 export const getNasheedLineMap = (nasheed) => {
     const lineMap = new Map();
 
@@ -10,10 +11,38 @@ export const getNasheedLineMap = (nasheed) => {
     return lineMap;
 };
 
-export const getPerformanceSlides = (
-    nasheed,
-    performance
-) => {
+export const resolvePerformanceCueLines = (cue, lineMap) => {
+    const overrideMap = new Map(
+        (cue.lineOverrides || []).map((override) => [
+            String(override.lineId),
+            override,
+        ])
+    );
+
+    return (cue.lineIds || [])
+        .map((lineId) => {
+            const original = lineMap.get(String(lineId));
+
+            if (!original) return null;
+
+            const override = overrideMap.get(String(lineId));
+
+            if (!override) return original;
+
+            const resolved = { ...original };
+
+            for (const field of ["arab", "rom", "eng"]) {
+                if (typeof override[field] === "string") {
+                    resolved[field] = override[field];
+                }
+            }
+
+            return resolved;
+        })
+        .filter(Boolean);
+};
+
+export const getPerformanceSlides = (nasheed, performance) => {
     const lineMap = getNasheedLineMap(nasheed);
     const cues = performance?.cues || [];
 
@@ -24,13 +53,9 @@ export const getPerformanceSlides = (
         type: "performance",
         cueIndex: index,
         startMs: cue.startMs,
-        lines: (cue.lineIds || [])
-            .map((id) => lineMap.get(String(id)))
-            .filter(Boolean),
+        lines: resolvePerformanceCueLines(cue, lineMap),
     }));
 
-    // Display an empty introductory slide until
-    // the first recorded cue begins.
     slides.unshift({
         key: "performance-intro",
         type: "performance",
