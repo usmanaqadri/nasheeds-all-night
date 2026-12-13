@@ -27,9 +27,10 @@ import {
   SlideshowOutlined,
 } from "@mui/icons-material";
 import { useGoogleLogin } from "@react-oauth/google";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "./AuthContext";
 import { baseURL } from "../utils/constants";
+import { getHostedLiveSession } from "../utils/liveSession";
 import { handleGoogleLogin } from "../utils/helperFunctions";
 
 const createActions = [
@@ -41,6 +42,8 @@ const createActions = [
 export default function HeaderMenu({ isHome }) {
   const { loggedIn, user, signOut, setLoggedIn, setUser } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [hostedSession, setHostedSession] = useState(null);
   const [anchorEl, setAnchorEl] = useState(null);
   const [tooltipPath, setTooltipPath] = useState(null);
   const [joinOpen, setJoinOpen] = useState(false);
@@ -59,6 +62,19 @@ export default function HeaderMenu({ isHome }) {
   });
 
   useEffect(() => () => pendingJoin.current?.abort(), []);
+
+  useEffect(() => {
+    if (!open || !user?.id) return;
+    const controller = new AbortController();
+    getHostedLiveSession(user.id, controller.signal)
+      .then((session) => {
+        if (!controller.signal.aborted) setHostedSession(session);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setHostedSession(null);
+      });
+    return () => controller.abort();
+  }, [open, user?.id]);
 
   const resetJoinValidation = () => {
     pendingJoin.current?.abort();
@@ -228,7 +244,14 @@ export default function HeaderMenu({ isHome }) {
             <ListItemText primary="Home" />
           </MenuItem>
         )}
+        {loggedIn && hostedSession && pathname !== `/session/${hostedSession.sessionId}` && (
+          <MenuItem onClick={() => navigateFromMenu(`/session/${hostedSession.sessionId}`)}>
+            <ListItemIcon><CastConnectedOutlined /></ListItemIcon>
+            <ListItemText primary="Resume hosted session" />
+          </MenuItem>
+        )}
         {createActions.map(({ path, label, Icon }) => {
+          const alreadyHosting = path === "/create/session" && Boolean(hostedSession);
           const contents = (
             <>
               <ListItemIcon><Icon /></ListItemIcon>
@@ -236,7 +259,7 @@ export default function HeaderMenu({ isHome }) {
             </>
           );
 
-          return loggedIn ? (
+          return loggedIn && !alreadyHosting ? (
             <MenuItem key={path} onClick={() => navigateFromMenu(path)}>
               {contents}
             </MenuItem>
@@ -244,7 +267,7 @@ export default function HeaderMenu({ isHome }) {
             <MenuItem key={path} disabled sx={{ p: 0 }}>
               <Tooltip
                 describeChild
-                title="Sign in to access this feature"
+                title={alreadyHosting && loggedIn ? "You’re already hosting a live session" : "Sign in to access this feature"}
                 placement="top"
                 disableTouchListener
                 disableInteractive

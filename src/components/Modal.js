@@ -669,7 +669,10 @@ export default function MyModal({
       const sessionId = await createLiveSession(
         { type: isSlideshow ? "slideshow" : "nasheed", id: _id },
         token,
-        Math.max(0, Math.min(currentIndex, (isSlideshow ? totalScreens : defaultSlides.length) - 1)),
+        {
+          currentSlideIndex: Math.max(0, Math.min(currentIndex, (isSlideshow ? totalScreens : defaultSlides.length) - 1)),
+          replaceActive: true,
+        },
       );
       navigate(`/session/${sessionId}`);
     } catch (error) {

@@ -29,6 +29,72 @@
   color: white !important;
 }
 
+.app-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas: "session title menu";
+  align-items: center;
+}
+
+#header-session-slot {
+  grid-area: session;
+  justify-self: start;
+  padding-inline-start: 1rem;
+}
+.app-header-title { grid-area: title; }
+.app-header-menu { grid-area: menu; justify-self: end; }
+
+.header-session-badge.modal-session-meta {
+  align-items: center;
+  flex-wrap: nowrap;
+  margin-top: 0;
+  background-color: rgba(6, 28, 46, 0.287);
+  font-family: "Cormorant", serif;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .app-header:has(#header-session-slot:not(:empty)) {
+    padding-block: 0.8rem;
+  }
+
+  .app-header:has(#header-session-slot:not(:empty)) .title {
+    font-size: clamp(2rem, 6.5vw, 3.2rem);
+  }
+
+  .header-session-badge.modal-session-meta {
+    display: inline-grid;
+    grid-template-columns: repeat(2, 44px);
+    grid-template-areas: "code code" "share end";
+    justify-items: center;
+    gap: 0;
+    padding: 0;
+  }
+
+  .header-session-badge .header-session-label {
+    display: none;
+  }
+
+  .header-session-badge .modal-session-code {
+    grid-area: code;
+    padding-top: 0.5rem;
+    font-size: 1.4rem;
+    letter-spacing: 0.04em;
+  }
+
+  .header-session-badge .MuiIconButton-root {
+    width: 44px;
+    height: 44px;
+  }
+
+  .header-session-badge .MuiIconButton-root .MuiSvgIcon-root {
+    font-size: 1.6rem;
+  }
+
+  .header-session-share { grid-area: share; }
+  .header-session-end { grid-area: end; }
+}
+
 .title {
   font-size: 3.7rem;
   font-family: "Cormorant", serif;

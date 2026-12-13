@@ -6,11 +6,14 @@ async function request(path, options) {
   if (response.status === 401) {
     throw Object.assign(new Error("Sign-in expired."), { status: 401 });
   }
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data.message || data.error || "Live session request failed.");
+    const data = await response.json().catch(() => ({}));
+    throw Object.assign(
+      new Error(data.message || data.error || "Live session request failed."),
+      { status: response.status },
+    );
   }
-  return data;
+  return response.json();
 }
 
 function sessionWrite(method, token, payload) {
@@ -24,10 +27,14 @@ function sessionWrite(method, token, payload) {
   };
 }
 
-export async function createLiveSession(presentation, token, currentSlideIndex = 0) {
+export async function createLiveSession(
+  presentation,
+  token,
+  { currentSlideIndex = 0, replaceActive = false } = {},
+) {
   const { sessionId } = await request(
     "/live-session/create",
-    sessionWrite("POST", token, { presentation, currentSlideIndex }),
+    sessionWrite("POST", token, { presentation, currentSlideIndex, replaceActive }),
   );
   return sessionId;
 }
@@ -37,16 +44,27 @@ export async function getLiveSession(code, signal) {
     `/live-session/session/${encodeURIComponent(code)}`,
     { signal },
   );
-  if (!foundLiveSession?.isActive) throw new Error("This live session is no longer active.");
+  if (!foundLiveSession?.isActive) {
+    throw Object.assign(new Error("This live session is no longer active."), { status: 410 });
+  }
   return foundLiveSession;
 }
 
-export function updateLiveSession(id, token, changes) {
-  return request(`/live-session/${id}`, sessionWrite("PUT", token, changes));
+export async function getHostedLiveSession(userId, signal) {
+  const { liveSessions } = await request(
+    `/live-session?userId=${encodeURIComponent(userId)}`,
+    { signal },
+  );
+  return liveSessions.filter((session) => session.isActive)
+    .sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt))[0] || null;
 }
 
-export function endLiveSession(id, token) {
-  return request(`/live-session/${id}`, sessionWrite("DELETE", token));
+export function updateLiveSession({ _id, sessionId }, token, changes) {
+  return request(`/live-session/${_id}`, sessionWrite("PUT", token, { ...changes, sessionId }));
+}
+
+export function endLiveSession({ _id, sessionId }, token) {
+  return request(`/live-session/${_id}`, sessionWrite("DELETE", token, { sessionId }));
 }
 
 export async function loadLivePresentation(nasheedId, slideshowId, signal) {

@@ -1,8 +1,10 @@
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Alert, Box, Button, Container, Dialog, DialogActions, DialogTitle,
-  Stack, Typography,
+  Alert, Box, Button, Container, Dialog, DialogActions, DialogContent, DialogTitle,
+  IconButton, Modal, Tooltip,
 } from "@mui/material";
+import { ShareOutlined, StopCircleOutlined } from "@mui/icons-material";
 import { Navigate, useHref, useNavigate, useParams } from "react-router-dom";
 import Home from "./Home";
 import Loader from "../components/Loader";
@@ -11,10 +13,13 @@ import SeoHelmet from "../components/SeoHelmet";
 import { useAuth } from "../components/AuthContext";
 import { SnackbarAlert } from "../utils/helperFunctions";
 import {
-  endLiveSession, getLiveSession,
+  endLiveSession, getLiveSession, getHostedLiveSession,
   loadLivePresentation, updateLiveSession,
 } from "../utils/liveSession";
 import { getSocket } from "../utils/socket";
+
+const sessionUnavailable = (error) => error.status === 404 || error.status === 410;
+const sessionEndedState = { liveSessionEnded: true };
 
 const LiveSession = () => {
   const { sessionId } = useParams();
@@ -27,6 +32,8 @@ const LiveSession = () => {
   const [localSlide, setLocalSlide] = useState(null);
   const [changingPresentation, setChangingPresentation] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [pendingJoin, setPendingJoin] = useState(null);
+  const [switchingSession, setSwitchingSession] = useState(false);
   const [alert, setAlert] = useState(null);
   const writeQueue = useRef(Promise.resolve());
   const pendingSlide = useRef(null);
@@ -64,9 +71,21 @@ const LiveSession = () => {
     setLocalSlide(null);
     setLoadedPresentation(null);
     setAlert(null);
+    setPendingJoin(null);
     getLiveSession(sessionId, controller.signal)
-      .then((found) => {
-        if (!controller.signal.aborted) applySession(found);
+      .catch((error) => {
+        if (!sessionUnavailable(error)) throw error;
+        if (!controller.signal.aborted) navigate("/", { replace: true, state: sessionEndedState });
+        return null;
+      })
+      .then(async (found) => {
+        if (!found || controller.signal.aborted) return;
+        const hosted = user?.id && found.leaderUserId !== user.id
+          ? await getHostedLiveSession(user.id, controller.signal)
+          : null;
+        if (controller.signal.aborted) return;
+        if (hosted) setPendingJoin({ target: found, hosted });
+        else applySession(found);
       })
       .catch((error) => {
         if (!controller.signal.aborted) setAlert({ type: "error", message: error.message });
@@ -75,7 +94,7 @@ const LiveSession = () => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [sessionId, applySession]);
+  }, [sessionId, user?.id, applySession, navigate]);
 
   const canonicalCode = session?.sessionId;
   useEffect(() => {
@@ -125,6 +144,22 @@ const LiveSession = () => {
     else setAlert({ type: "error", message: error.message });
   };
 
+  const recoverSessionWrite = async (error, token) => {
+    if (error.status === 404 || error.status === 409) {
+      try {
+        applySession(await getLiveSession(session.sessionId));
+      } catch (lookupError) {
+        if (sessionUnavailable(lookupError)) {
+          applySession({ ...session, isActive: false });
+          return;
+        }
+      }
+    }
+    if (routeCode.current.trim().toLowerCase() === session.sessionId) {
+      reportWriteError(error, token);
+    }
+  };
+
   const changeSlide = (index) => {
     if (index === currentIndex || pendingChange.current) return;
     const position = { key: presentationKey, index };
@@ -136,12 +171,12 @@ const LiveSession = () => {
     writeQueue.current = writeQueue.current.then(async () => {
       if (pendingSlide.current !== position || pendingChange.current) return;
       try {
-        const updated = await updateLiveSession(session._id, token, {
+        const updated = await updateLiveSession(session, token, {
           currentSlideIndex: index, presentationVersion,
         });
         applySession(updated);
       } catch (error) {
-        reportWriteError(error, token);
+        await recoverSessionWrite(error, token);
       } finally {
         if (pendingSlide.current === position) {
           pendingSlide.current = null;
@@ -160,9 +195,9 @@ const LiveSession = () => {
     const token = localStorage.getItem("token");
     try {
       await writeQueue.current;
-      applySession(await updateLiveSession(session._id, token, { presentation }));
+      applySession(await updateLiveSession(session, token, { presentation }));
     } catch (error) {
-      reportWriteError(error, token);
+      await recoverSessionWrite(error, token);
     } finally {
       pendingChange.current = false;
       setChangingPresentation(false);
@@ -175,12 +210,32 @@ const LiveSession = () => {
     setConfirmEnd(false);
     const token = localStorage.getItem("token");
     try {
-      await endLiveSession(session._id, token);
-      navigate("/", { replace: true });
+      await endLiveSession(session, token);
+      navigate("/", { replace: true, state: sessionEndedState });
+    } catch (error) {
+      await recoverSessionWrite(error, token);
+    } finally {
+      pendingChange.current = false;
+    }
+  };
+
+  const resumeHostedSession = () => {
+    if (!switchingSession) navigate(`/session/${pendingJoin.hosted.sessionId}`, { replace: true });
+  };
+
+  const endAndJoin = async () => {
+    if (switchingSession) return;
+    setSwitchingSession(true);
+    const token = localStorage.getItem("token");
+    try {
+      const target = await getLiveSession(pendingJoin.target.sessionId);
+      await endLiveSession(pendingJoin.hosted, token);
+      setPendingJoin(null);
+      applySession(target);
     } catch (error) {
       reportWriteError(error, token);
     } finally {
-      pendingChange.current = false;
+      setSwitchingSession(false);
     }
   };
 
@@ -191,6 +246,18 @@ const LiveSession = () => {
     } catch {
       setAlert({ type: "error", message: "Unable to copy the session link." });
     }
+  };
+
+  const shareSession = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `Live session ${canonicalCode}`, url: shareUrl });
+        return;
+      } catch (error) {
+        if (error.name === "AbortError") return;
+      }
+    }
+    await copyLink();
   };
 
   const presentFromLibrary = (item) => {
@@ -204,7 +271,45 @@ const LiveSession = () => {
 
   const leave = () => navigate("/");
 
-  if (active === false) return <Navigate to="/" replace />;
+  if (active === false) return <Navigate to="/" replace state={sessionEndedState} />;
+
+  const hostBadge = (
+    <Box className="modal-session-meta header-session-badge" role="group" aria-label="Live session">
+      <Tooltip
+        placement="top"
+        componentsProps={{
+          tooltip: {
+            sx: {
+              fontSize: "12px",
+              padding: "5px 10px",
+            },
+          },
+        }}
+        title="Share session">
+        <IconButton className="header-session-share" aria-label="Share session" color="inherit" onClick={shareSession}>
+          <ShareOutlined sx={{ fontSize: "2rem" }} />
+        </IconButton>
+      </Tooltip>
+      <span className="header-session-label">Live session</span>
+      <strong className="modal-session-code">{canonicalCode}</strong>
+      <Tooltip
+        placement="top"
+        componentsProps={{
+          tooltip: {
+            sx: {
+              fontSize: "12px",
+              padding: "5px 10px",
+            },
+          },
+        }}
+        title="End session">
+        <IconButton className="header-session-end" aria-label="End session" color="inherit" onClick={() => setConfirmEnd(true)}>
+          <StopCircleOutlined sx={{ fontSize: "2rem" }} />
+        </IconButton>
+      </Tooltip>
+    </Box>
+  );
+  const headerSlot = isLeader ? document.getElementById("header-session-slot") : null;
 
   return (
     <>
@@ -216,41 +321,42 @@ const LiveSession = () => {
       />
       <SnackbarAlert open={Boolean(alert)} onClose={() => setAlert(null)}
         message={alert?.message} type={alert?.type} />
-      {loading ? <Loader /> : !active ? (
+      {loading ? <Loader /> : pendingJoin ? (
+        <Dialog open onClose={resumeHostedSession} aria-labelledby="switch-live-session">
+          <DialogTitle id="switch-live-session" sx={{ fontSize: "1.8rem" }}>
+            End your current session and join?
+          </DialogTitle>
+          <DialogContent sx={{ fontSize: "1.5rem" }}>
+            Joining this session will end the one you’re hosting and return your viewers to the home page.
+          </DialogContent>
+          <DialogActions sx={{ "& .MuiButton-root": { fontSize: "1.5rem", minHeight: 44, textTransform: "none" } }}>
+            <Button disabled={switchingSession} onClick={resumeHostedSession}>Cancel</Button>
+            <Button disabled={switchingSession} color="error" variant="contained" onClick={endAndJoin}>
+              End and join
+            </Button>
+          </DialogActions>
+        </Dialog>
+      ) : !active ? (
         <Container maxWidth="lg" sx={{ py: 3 }}>
           <Alert severity="error">Unable to load this live session.</Alert>
           <Button onClick={leave}>Back home</Button>
         </Container>
       ) : (
         <>
-          <Stack spacing={1} sx={{
-            mx: "auto", mb: 2, px: 2, py: 1,
-            width: "fit-content", maxWidth: "100%", borderRadius: 2,
-            bgcolor: "rgba(255,255,255,0.94)", color: "#102844",
-          }}>
-            <Typography variant="h4" sx={{ fontSize: "2.4rem" }}>Live session {canonicalCode}</Typography>
-            <Stack direction="row" justifyContent="center" spacing={2}>
-              <Button onClick={copyLink} sx={{ fontSize: "1.4rem" }}>Copy link</Button>
-              {isLeader ? (
-                <Button color="error" onClick={() => setConfirmEnd(true)} sx={{ fontSize: "1.4rem" }}>
-                  End session
-                </Button>
-              ) : (
-                <Button onClick={leave} sx={{ fontSize: "1.4rem" }}>Leave session</Button>
-              )}
-            </Stack>
-            {isLeader && sourceId && !modalData && (
-              <Button onClick={() => changePresentation(null)} disabled={changingPresentation}>
-                Close presentation
-              </Button>
-            )}
-          </Stack>
           {isLeader ? (
-            <Home onPresent={presentFromLibrary} />
+            <>
+              {headerSlot ? createPortal(hostBadge, headerSlot) : hostBadge}
+              {sourceId && !modalData && (
+                <Button onClick={() => changePresentation(null)} disabled={changingPresentation}>
+                  Close presentation
+                </Button>
+              )}
+              <Home onPresent={presentFromLibrary} />
+            </>
           ) : !modalData && (
-            <Container maxWidth="lg">
-              <Box aria-label="Presentation screen" sx={{ minHeight: "65vh", bgcolor: "#061c2e", borderRadius: 2 }} />
-            </Container>
+            <Modal open>
+              <Box className="modal" role="dialog" aria-modal="true" aria-label="Presentation screen" />
+            </Modal>
           )}
           {modalData && (
             <MyModal
