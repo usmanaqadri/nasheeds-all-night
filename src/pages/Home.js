@@ -19,7 +19,7 @@ import { buildSlideshowModalData } from "../utils/slideshowHelpers.js";
 
 const Home = ({ onPresent } = {}) => {
   const navigate = useNavigate();
-  const { search, hash } = useLocation();
+  const { search, hash, state } = useLocation();
   const homeHref = useHref("/");
   const { user, loggedIn, setLoggedIn, setUser } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -31,6 +31,7 @@ const Home = ({ onPresent } = {}) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [localSelection, setLocalSelection] = useState(null);
   const [showAlert, setShowAlert] = useState(false);
+  const [showSessionEnded, setShowSessionEnded] = useState(false);
   const [alertMessage, setAlertMessage] = useState(null);
 
   const isNasheedTab = activeTab === "nasheeds";
@@ -50,6 +51,13 @@ const Home = ({ onPresent } = {}) => {
     : "No slideshows found";
   const createPath = isNasheedTab ? "/create/nasheed" : "/create/slideshow";
   const signInDestination = useRef(null);
+
+  useEffect(() => {
+    if (onPresent || !state?.liveSessionEnded) return;
+    setShowSessionEnded(true);
+    const { liveSessionEnded, ...remainingState } = state;
+    navigate({ search, hash }, { replace: true, state: remainingState });
+  }, [onPresent, state, navigate, search, hash]);
 
   const showSignInError = () => {
     setAlertMessage("Couldn’t sign in. Try again.");
@@ -217,6 +225,12 @@ const Home = ({ onPresent } = {}) => {
 
   return (
     <div className={onPresent ? "host-library" : undefined}>
+      <SnackbarAlert
+        open={showSessionEnded}
+        onClose={() => setShowSessionEnded(false)}
+        type="info"
+        message="This live session has ended"
+      />
       {!onPresent && <SeoHelmet
         title={"Discover, Read, and Add Beautiful Nasheeds"}
         description={`Explore spiritually enriching nasheeds across languages. View, edit, and contribute`}

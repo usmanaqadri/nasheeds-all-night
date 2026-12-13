@@ -138,3 +138,15 @@ test("tapping a disabled action shows its tooltip without hovering", async () =>
   );
   expect(screen.getByRole("menu")).toBeInTheDocument();
 });
+
+test("the menu disables hosting again while a session is active", async () => {
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ liveSessions: [{ sessionId: "abc123", isActive: true }] }),
+  });
+
+  openMenu({ loggedIn: true, user: { id: "host", name: "Host" } });
+
+  expect(await screen.findByRole("menuitem", { name: "Resume hosted session" })).toBeInTheDocument();
+  expect(screen.getByRole("menuitem", { name: "Host a session" })).toHaveAttribute("aria-disabled", "true");
+});

@@ -133,3 +133,11 @@ test("a guest can open a shared nasheed and close it without clearing unrelated 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.getByText("/?from=share")).toBeInTheDocument();
 });
+
+test("home shows a dismissible notice after a live session ends", async () => {
+  await openLibrary({ url: { pathname: "/", state: { liveSessionEnded: true } } });
+
+  expect(screen.getByRole("alert")).toHaveTextContent("This live session has ended");
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(await screen.findByPlaceholderText("Search for a nasheed")).toBeInTheDocument();
+});

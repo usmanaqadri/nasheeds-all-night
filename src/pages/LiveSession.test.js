@@ -44,6 +44,7 @@ function renderSession(role) {
   render(
     <MemoryRouter initialEntries={["/session/abc123"]}
       future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <header><div id="header-session-slot" /></header>
       <Routes>
         <Route path="/session/:sessionId" element={<LiveSession />} />
         <Route path="/" element={<h1>Home page</h1>} />
@@ -55,19 +56,19 @@ function renderSession(role) {
 
 test("a guest stays in the room while presentations clear and change", async () => {
   const { socket, handlers } = renderSession();
-  expect(await screen.findByRole("dialog")).toHaveTextContent("First nasheed · slide 3");
+  expect(await screen.findByText("First nasheed · slide 3")).toBeInTheDocument();
 
   const blank = {
     ...session, nasheedId: null, currentSlideIndex: 0,
     presentationVersion: 1, stateVersion: 1,
   };
   act(() => handlers.get("session-updated")(blank));
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(screen.getByLabelText("Presentation screen")).toBeEmptyDOMElement();
+  expect(screen.getByRole("dialog", { name: "Presentation screen" })).toBeEmptyDOMElement();
+  expect(screen.queryByRole("button", { name: /copy link|leave session/i })).not.toBeInTheDocument();
 
   const next = { ...blank, nasheedId: "two", presentationVersion: 2, stateVersion: 2 };
   act(() => handlers.get("session-updated")(next));
-  expect(await screen.findByRole("dialog")).toHaveTextContent("Second nasheed · slide 1");
+  expect(await screen.findByText("Second nasheed · slide 1")).toBeInTheDocument();
 
   act(() => handlers.get("session-updated")({ ...next, currentSlideIndex: 1, stateVersion: 3 }));
   expect(screen.getByRole("dialog")).toHaveTextContent("Second nasheed · slide 2");
@@ -107,18 +108,71 @@ test("a host can close the presentation and use the home library in the same ses
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByRole("tab", { name: "Slideshows" })).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Search for a nasheed")).toBeInTheDocument();
-    expect(screen.getByText("Live session abc123")).toBeInTheDocument();
+    expect(screen.getByRole("banner")).toContainElement(screen.getByText("abc123"));
+    expect(screen.getByRole("banner")).toContainElement(screen.getByRole("button", { name: "Share session" }));
     expect(screen.getByRole("button", { name: "End session" })).toBeInTheDocument();
     fireEvent.click(screen.getByText("Second nasheed"));
 
-    expect(await screen.findByRole("dialog")).toHaveTextContent("Second nasheed · slide 1");
+    expect(await screen.findByText("Second nasheed · slide 1")).toBeInTheDocument();
     await waitFor(() => expect(api.updateLiveSession.mock.calls).toEqual([
-      ["session-id", "test-token", { presentation: null }],
-      ["session-id", "test-token", { presentation: { type: "nasheed", id: "two" } }],
+      [session, "test-token", { presentation: null }],
+      [blank, "test-token", { presentation: { type: "nasheed", id: "two" } }],
     ]));
     expect(socket.disconnect).not.toHaveBeenCalled();
   } finally {
     global.fetch = originalFetch;
     localStorage.removeItem("token");
   }
+});
+
+test("a host must confirm before ending their session to join another", async () => {
+  localStorage.setItem("token", "test-token");
+  try {
+    api.getHostedLiveSession.mockResolvedValue({ _id: "old-session", sessionId: "old123", isActive: true });
+    api.endLiveSession.mockResolvedValue({});
+    const { socket } = renderSession("another-host");
+
+    expect(await screen.findByRole("dialog", { name: "End your current session and join?" }))
+      .toBeInTheDocument();
+    expect(socket.emit).not.toHaveBeenCalled();
+    expect(api.endLiveSession).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "End and join" }));
+
+    expect(await screen.findByText("First nasheed · slide 3")).toBeInTheDocument();
+    expect(api.endLiveSession).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: "old-session", sessionId: "old123" }),
+      "test-token",
+    );
+    expect(socket.emit).toHaveBeenCalledWith("join-session", { sessionId: "abc123" });
+  } finally {
+    localStorage.removeItem("token");
+  }
+});
+
+test("a stale host modal returns home when a write and session lookup both return 404", async () => {
+  const originalFetch = global.fetch;
+  global.fetch = jest.fn(async (url) => ({
+    ok: true,
+    json: async () => url.includes("/slideshow") ? { slideshows: [] } : { nasheeds: [] },
+  }));
+  try {
+    renderSession("host");
+    const close = await screen.findByRole("button", { name: "Close presentation" });
+    api.updateLiveSession.mockRejectedValueOnce(Object.assign(new Error("Not found"), { status: 404 }));
+    api.getLiveSession.mockRejectedValueOnce(Object.assign(new Error("Not found"), { status: 404 }));
+    fireEvent.click(close);
+
+    expect(await screen.findByRole("heading", { name: "Home page" })).toBeInTheDocument();
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test.each([404, 410])("opening an unavailable session (%s) redirects home", async (status) => {
+  api.getLiveSession.mockRejectedValueOnce(Object.assign(new Error("Session unavailable"), { status }));
+  const { socket } = renderSession();
+
+  expect(await screen.findByRole("heading", { name: "Home page" })).toBeInTheDocument();
+  expect(socket.emit).not.toHaveBeenCalled();
 });

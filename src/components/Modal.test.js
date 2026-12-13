@@ -108,3 +108,42 @@ test.each([
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
   expect(onClose).not.toHaveBeenCalled();
 });
+
+test("starting a live session from the modal opts into replacing an active session", async () => {
+  const token = `header.${btoa(JSON.stringify({ id: "host" }))}.signature`;
+  const originalFetch = global.fetch;
+  localStorage.setItem("token", token);
+  global.fetch = jest.fn(async () => ({
+    ok: true,
+    json: async () => ({ sessionId: "new-code", performances: [] }),
+  }));
+  try {
+    render(
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <AuthProvider>
+          <MyModal
+            open
+            onClose={() => {}}
+            forcePresentationMode
+            nasheed={{ ...exampleNasheed, _id: "nasheed-id", isPublic: true }}
+          />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Start live session" }));
+
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/live-session/create"),
+      expect.objectContaining({
+        body: JSON.stringify({
+          presentation: { type: "nasheed", id: "nasheed-id" },
+          currentSlideIndex: 0,
+          replaceActive: true,
+        }),
+      }),
+    ));
+  } finally {
+    global.fetch = originalFetch;
+    localStorage.removeItem("token");
+  }
+});
