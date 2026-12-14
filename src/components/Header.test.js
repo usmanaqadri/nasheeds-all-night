@@ -15,6 +15,7 @@ jest.mock("@react-oauth/google", () => ({
 const originalFetch = global.fetch;
 afterEach(() => {
   global.fetch = originalFetch;
+  localStorage.clear();
 });
 
 const Location = () => <output>{useLocation().pathname}</output>;
@@ -149,4 +150,40 @@ test("the menu disables hosting again while a session is active", async () => {
 
   expect(await screen.findByRole("menuitem", { name: "Resume hosted session" })).toBeInTheDocument();
   expect(screen.getByRole("menuitem", { name: "Host a session" })).toHaveAttribute("aria-disabled", "true");
+});
+
+test("hosting from the menu starts a session without a presentation", async () => {
+  localStorage.setItem("token", "host-token");
+  global.fetch = jest.fn(async (url) => ({
+    ok: true,
+    json: async () => url.endsWith("/live-session/create")
+      ? { sessionId: "abc123" }
+      : { liveSessions: [] },
+  }));
+
+  openMenu({ loggedIn: true, user: { id: "host" } });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Host a session" }));
+
+  expect(await screen.findByText("/session/abc123")).toBeInTheDocument();
+  expect(global.fetch).toHaveBeenCalledWith(
+    expect.stringMatching(/\/live-session\/create$/),
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ presentation: null, currentSlideIndex: 0, replaceActive: false }),
+    }),
+  );
+});
+
+test("hosting with a rejected token expires the sign-in and shows an alert", async () => {
+  localStorage.setItem("token", "expired-token");
+  const expireSession = jest.fn();
+  global.fetch = jest.fn(async (url) => url.endsWith("/live-session/create")
+    ? { status: 401 }
+    : { ok: true, json: async () => ({ liveSessions: [] }) });
+
+  openMenu({ loggedIn: true, user: { id: "host" }, expireSession });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Host a session" }));
+
+  expect(await screen.findByText("Your sign-in expired. Sign in again to continue.")).toBeInTheDocument();
+  expect(expireSession).toHaveBeenCalledWith("expired-token");
 });

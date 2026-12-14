@@ -1584,68 +1584,6 @@ export default function MyModal({
               </span>
             </Tooltip>
           )}
-          <IconButton
-            sx={buttonStyles}
-            onClick={async (e) => {
-              if (loadingPDF || pdfFailed) return;
-              e.stopPropagation();
-              setLoadingPDF(true);
-              setPdfGenerated(false);
-              setPdfFailed(false);
-
-              try {
-                // 1. Trigger PDF generation
-                await generatePDF({
-                  ...nasheed,
-                  arrangedBy: user?.name || "Unknown",
-                });
-
-                // 2. Mark generation complete
-                setLoadingPDF(false);
-                setPdfGenerated(true);
-
-                // 3. Wait 1s for user to see ✅, then reset
-                setTimeout(() => setPdfGenerated(false), 1000);
-              } catch (err) {
-                console.error("PDF generation failed", err);
-                setAlertMessage(err.message);
-                setShowAlert(true);
-                setLoadingPDF(false);
-                setPdfFailed(true);
-                setTimeout(() => {
-                  setPdfFailed(false);
-                  setShowAlert(false);
-                }, 3000);
-              }
-            }}
-          >
-            {loadingPDF ? (
-              <CircularProgress size={24} style={{ color: "white" }} />
-            ) : pdfGenerated ? (
-              <CheckCircleOutline
-                fontSize="large"
-                style={{ color: "#4caf50" }}
-              />
-            ) : pdfFailed ? (
-              <ErrorOutline fontSize="large" style={{ color: "#f44336" }} />
-            ) : (
-              <Tooltip
-                placement="top"
-                componentsProps={{
-                  tooltip: {
-                    sx: {
-                      fontSize: "12px",
-                      padding: "5px 10px",
-                    },
-                  },
-                }}
-                title="Export as PDF"
-              >
-                <PictureAsPdf fontSize="large" style={{ color: "white" }} />
-              </Tooltip>
-            )}
-          </IconButton>
-
           <SnackbarAlert
             open={showAlert}
             onClose={() => setShowAlert(false)}
@@ -1833,6 +1771,69 @@ export default function MyModal({
               </IconButton>
             </Tooltip>
           )}
+          <IconButton
+            aria-label="Export as PDF"
+            sx={buttonStyles}
+            onClick={async (e) => {
+              e.stopPropagation();
+              if (loadingPDF || pdfFailed) return;
+              setLoadingPDF(true);
+              setPdfGenerated(false);
+              setPdfFailed(false);
+
+              try {
+                // 1. Trigger PDF generation
+                await generatePDF({
+                  ...nasheed,
+                  arrangedBy: user?.name || "Unknown",
+                });
+
+                // 2. Mark generation complete
+                setLoadingPDF(false);
+                setPdfGenerated(true);
+
+                // 3. Wait 1s for user to see ✅, then reset
+                setTimeout(() => setPdfGenerated(false), 1000);
+              } catch (err) {
+                console.error("PDF generation failed", err);
+                setAlertMessage(err.message);
+                setShowAlert(true);
+                setLoadingPDF(false);
+                setPdfFailed(true);
+                setTimeout(() => {
+                  setPdfFailed(false);
+                  setShowAlert(false);
+                }, 3000);
+              }
+            }}
+          >
+            {loadingPDF ? (
+              <CircularProgress size={24} style={{ color: "white" }} />
+            ) : pdfGenerated ? (
+              <CheckCircleOutline
+                fontSize="large"
+                style={{ color: "#4caf50" }}
+              />
+            ) : pdfFailed ? (
+              <ErrorOutline fontSize="large" style={{ color: "#f44336" }} />
+            ) : (
+              <Tooltip
+                placement="top"
+                componentsProps={{
+                  tooltip: {
+                    sx: {
+                      fontSize: "12px",
+                      padding: "5px 10px",
+                    },
+                  },
+                }}
+                title="Export as PDF"
+              >
+                <PictureAsPdf fontSize="large" style={{ color: "white" }} />
+              </Tooltip>
+            )}
+          </IconButton>
+
           {shareUrl && (
             <Tooltip
               title="Share nasheed"

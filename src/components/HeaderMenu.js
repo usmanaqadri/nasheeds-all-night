@@ -30,8 +30,8 @@ import { useGoogleLogin } from "@react-oauth/google";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "./AuthContext";
 import { baseURL } from "../utils/constants";
-import { getHostedLiveSession } from "../utils/liveSession";
-import { handleGoogleLogin } from "../utils/helperFunctions";
+import { createLiveSession, getHostedLiveSession } from "../utils/liveSession";
+import { handleGoogleLogin, SnackbarAlert } from "../utils/helperFunctions";
 
 const createActions = [
   { path: "/create/nasheed", label: "New Nasheed", Icon: LibraryAddOutlined },
@@ -40,10 +40,12 @@ const createActions = [
 ];
 
 export default function HeaderMenu({ isHome }) {
-  const { loggedIn, user, signOut, setLoggedIn, setUser } = useAuth();
+  const { loggedIn, user, signOut, setLoggedIn, setUser, expireSession } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [hostedSession, setHostedSession] = useState(null);
+  const [startingSession, setStartingSession] = useState(false);
+  const [hostError, setHostError] = useState("");
   const [anchorEl, setAnchorEl] = useState(null);
   const [tooltipPath, setTooltipPath] = useState(null);
   const [joinOpen, setJoinOpen] = useState(false);
@@ -94,6 +96,33 @@ export default function HeaderMenu({ isHome }) {
   const navigateFromMenu = (path) => {
     closeMenu();
     navigate(path);
+  };
+
+  const handleHostSession = async () => {
+    if (startingSession || hostedSession) return;
+    const token = localStorage.getItem("token");
+    if (!token) {
+      closeMenu();
+      setHostError("Sign in first to start a live session.");
+      return;
+    }
+
+    setStartingSession(true);
+    setHostError("");
+    closeMenu();
+    try {
+      const sessionId = await createLiveSession(null, token);
+      navigate(`/session/${sessionId}`);
+    } catch (error) {
+      if (error.status === 401) {
+        expireSession(token);
+        setHostError("Your sign-in expired. Sign in again to continue.");
+      } else {
+        setHostError(error.message || "Failed to create live session.");
+      }
+    } finally {
+      setStartingSession(false);
+    }
   };
 
   const handleJoinFormKeyDown = (event) => {
@@ -251,7 +280,8 @@ export default function HeaderMenu({ isHome }) {
           </MenuItem>
         )}
         {createActions.map(({ path, label, Icon }) => {
-          const alreadyHosting = path === "/create/session" && Boolean(hostedSession);
+          const isHostAction = path === "/create/session";
+          const alreadyHosting = isHostAction && Boolean(hostedSession);
           const contents = (
             <>
               <ListItemIcon><Icon /></ListItemIcon>
@@ -260,7 +290,11 @@ export default function HeaderMenu({ isHome }) {
           );
 
           return loggedIn && !alreadyHosting ? (
-            <MenuItem key={path} onClick={() => navigateFromMenu(path)}>
+            <MenuItem
+              key={path}
+              disabled={isHostAction && startingSession}
+              onClick={isHostAction ? handleHostSession : () => navigateFromMenu(path)}
+            >
               {contents}
             </MenuItem>
           ) : (
@@ -410,6 +444,7 @@ export default function HeaderMenu({ isHome }) {
         )}
       </Menu>
 
+      <SnackbarAlert type="error" message={hostError} open={Boolean(hostError)} onClose={() => setHostError("")} />
     </>
   );
 }
