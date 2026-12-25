@@ -1,16 +1,23 @@
 import { io } from "socket.io-client";
+
 import { socketPath, socketURL } from "./constants";
 
-let socketInstance = null;
+export const SOCKET_CONNECTION_TIMEOUT_MS = 10000;
 
-export const getSocket = () => {
-  if (!socketInstance) {
-    socketInstance = io(socketURL, {
-      path: socketPath,
-      autoConnect: false,
-      transports: ["websocket", "polling"],
-    });
-  }
+export function createSessionSocket() {
+  return io(socketURL, {
+    path: socketPath,
 
-  return socketInstance;
-};
+    autoConnect: false,
+
+    forceNew: true,
+    multiplex: false,
+
+    reconnection: false,
+
+    timeout: SOCKET_CONNECTION_TIMEOUT_MS,
+
+    transports: ["websocket", "polling"],
+    tryAllTransports: true,
+  });
+}

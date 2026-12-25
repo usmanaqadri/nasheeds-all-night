@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Alert,
   Box,
@@ -46,7 +52,22 @@ import { useNavigate, useParams } from "react-router-dom";
 import SeoHelmet from "../components/SeoHelmet";
 import Loader from "../components/Loader";
 import { useAuth } from "../components/AuthContext";
-import { baseURL } from "../utils/constants";
+import {
+  apiRequest,
+  getApiCooldown,
+} from "../utils/apiClient";
+
+import { useApiCooldown } from "../hooks/useApiCooldown";
+import ApiCooldownNotice from "../components/ApiCooldownNotice";
+
+import {
+  getErrorFeedback,
+  FEEDBACK_CATEGORIES,
+} from "../utils/errorFeedback";
+
+import {
+  getCooldownButtonLabel,
+} from "../utils/cooldownFeedback";
 import { SnackbarAlert, alphabetize } from "../utils/helperFunctions";
 import {
   buildBlocksFromNasheed,
@@ -122,13 +143,13 @@ const LyricLine = ({ line, layout, compact = false }) => (
   </Stack>
 );
 
-const CreateSlideshow = () => {
+const SlideshowEditor = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { id } = useParams();
   const isEditMode = Boolean(id);
-  const token = localStorage.getItem("token");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteDialog, setDeleteDialog] = useState(false);
@@ -138,9 +159,9 @@ const CreateSlideshow = () => {
     message: "",
   });
   const [nasheeds, setNasheeds] = useState([]);
-  const [title, setTitle] = useState("");
-  const [slides, setSlides] = useState([]);
-  const [selectedIds, setSelectedIds] = useState([]);
+  const [title, setTitleInternal] = useState("");
+  const [slides, setSlidesInternal] = useState([]);
+  const [selectedIds, setSelectedIdsInternal] = useState([]);
   const [customDrag, setCustomDrag] = useState(null);
   const [customDrop, setCustomDrop] = useState(null);
   const [search, setSearch] = useState("");
@@ -150,10 +171,135 @@ const CreateSlideshow = () => {
   const [dropTarget, setDropTarget] = useState(null);
   const carouselRef = useRef(null);
   const pendingNavigation = useRef(null);
-  const programmaticScrollRef = useRef(false);
+  const lifecycleRef = useRef(null);
+  const writePendingRef = useRef(false);
+  const navigationTimerRef = useRef(null);
+  const setTitle = (nextTitle) => {
+    if (writePendingRef.current) return;
+    setTitleInternal(nextTitle);
+  };
 
-  const notify = (message, type = "error") =>
-    setAlert({ open: true, message, type });
+  const setSlides = (nextSlides) => {
+    if (writePendingRef.current) return;
+    setSlidesInternal(nextSlides);
+  };
+
+  const setSelectedIds = (nextSelectedIds) => {
+    if (writePendingRef.current) return;
+    setSelectedIdsInternal(nextSelectedIds);
+  };
+
+  const writeBusy = saving || deleting;
+  const slideshowPath = isEditMode
+    ? `/slideshow/${encodeURIComponent(id)}`
+    : null;
+
+  const savePath = isEditMode
+    ? slideshowPath
+    : "/slideshow/create";
+
+  const saveMethod = isEditMode ? "PUT" : "POST";
+
+  const saveCooldown = useApiCooldown(savePath, {
+    method: saveMethod,
+    auth: "required",
+    enabled: Boolean(user?.id),
+  });
+
+  const deleteCooldown = useApiCooldown(slideshowPath, {
+    method: "DELETE",
+    auth: "required",
+    enabled: Boolean(user?.id && isEditMode),
+  });
+
+  useLayoutEffect(() => {
+    const lifecycle = {
+      controller: new AbortController(),
+      token: localStorage.getItem("token"),
+    };
+
+    lifecycleRef.current = lifecycle;
+
+    return () => {
+      lifecycle.controller.abort();
+
+      clearTimeout(navigationTimerRef.current);
+
+      lifecycleRef.current = null;
+      writePendingRef.current = false;
+    };
+  }, []);
+
+  const isCurrentEditor = (lifecycle) =>
+    Boolean(
+      lifecycle &&
+      lifecycleRef.current === lifecycle &&
+      !lifecycle.controller.signal.aborted &&
+      lifecycle.token === localStorage.getItem("token")
+    );
+
+  const notify = (
+    message,
+    type = "error",
+    persistent = false,
+  ) =>
+    setAlert({
+      open: true,
+      message,
+      type,
+      persistent,
+    });
+
+  const clearNotification = () =>
+    setAlert({
+      open: false,
+      message: "",
+      type: "error",
+      persistent: false,
+    });
+
+  const notifyWriteError = (
+    error,
+    path,
+    method,
+    fallbackMessage,
+  ) => {
+    const feedback = getErrorFeedback(error, {
+      fallbackMessage,
+    });
+
+    if (!feedback) return;
+
+    if (feedback.category === FEEDBACK_CATEGORIES.NETWORK) {
+      notify(
+        "Unable to confirm whether the operation completed. " +
+        "Check the current state of your slideshow before trying again.",
+        "warning",
+        true,
+      );
+
+      return;
+    }
+
+    if (
+      feedback.category === FEEDBACK_CATEGORIES.RATE_LIMIT &&
+      getApiCooldown(path, {
+        method,
+        auth: "required",
+      })
+    ) {
+      clearNotification();
+      return;
+    }
+
+    notify(
+      feedback.category === FEEDBACK_CATEGORIES.RATE_LIMIT
+        ? "Too many requests. Please wait before trying again."
+        : feedback.message,
+      feedback.type,
+      feedback.persistent,
+    );
+  };
   const nasheedMap = useMemo(
     () => Object.fromEntries(nasheeds.map((n) => [idOf(n._id), n])),
     [nasheeds],
@@ -181,57 +327,108 @@ const CreateSlideshow = () => {
     [nasheeds, search],
   );
 
+
   useEffect(() => {
-    let cancelled = false;
+    const lifecycle = lifecycleRef.current;
+    const controller = new AbortController();
+
+    setLoading(true);
+    setLoadError(null);
+
     const load = async () => {
       try {
-        const query = user?.id ? `?userId=${encodeURIComponent(user.id)}` : "";
-        const responses = await Promise.all([
-          fetch(`${baseURL}/nasheed${query}`),
-          ...(isEditMode ? [fetch(`${baseURL}/slideshow/${id}`)] : []),
-        ]);
-        const data = await Promise.all(responses.map((r) => r.json()));
-        responses.forEach((r, i) => {
-          if (!r.ok)
-            throw new Error(
-              data[i]?.message || "Failed to load slideshow data",
-            );
-        });
-        const { nasheeds: list } = data[0];
-        if (!Array.isArray(list)) {
-          throw new Error("Unexpected nasheed response");
+        if (!isCurrentEditor(lifecycle)) return;
+
+        const [nasheedData, slideshowData] =
+          await Promise.all([
+            apiRequest("/nasheed", {
+              auth: "required",
+              signal: controller.signal,
+            }),
+
+            isEditMode
+              ? apiRequest(
+                `/slideshow/${encodeURIComponent(id)}`,
+                {
+                  auth: "required",
+                  signal: controller.signal,
+                },
+              )
+              : Promise.resolve(null),
+          ]);
+
+        if (
+          controller.signal.aborted ||
+          !isCurrentEditor(lifecycle)
+        ) {
+          return;
         }
+
+        const { nasheeds: list } = nasheedData;
+
+        if (!Array.isArray(list)) {
+          throw new Error("Unexpected nasheed response.");
+        }
+
         const sorted = [...list].sort(alphabetize);
-        if (cancelled) return;
-        setNasheeds(sorted);
+
         if (isEditMode) {
-          const found = data[1]?.foundSlideshow || data[1];
-          if (!found) throw new Error("Slideshow not found");
-          setTitle(found.title || "");
-          setSlides(
-            hydrateSlides(
-              found.slides || [],
-              Object.fromEntries(sorted.map((n) => [idOf(n._id), n])),
+          const found = slideshowData?.foundSlideshow;
+
+          if (
+            !found ||
+            idOf(found._id) !== idOf(id) ||
+            idOf(found.creatorId) !== idOf(user.id) ||
+            !Array.isArray(found.slides)
+          ) {
+            throw new Error(
+              "Slideshow not found or not accessible.",
+            );
+          }
+
+          const hydrated = hydrateSlides(
+            found.slides,
+            Object.fromEntries(
+              sorted.map((n) => [idOf(n._id), n]),
             ),
           );
+
+          setTitleInternal(found.title || "");
+          setSlidesInternal(hydrated);
         }
+
+        setNasheeds(sorted);
       } catch (error) {
-        if (!cancelled) notify(error.message || "Unable to load slideshow");
+        if (
+          controller.signal.aborted ||
+          !isCurrentEditor(lifecycle)
+        ) {
+          return;
+        }
+
+        setLoadError(
+          error.message || "Unable to load slideshow.",
+        );
       } finally {
-        if (!cancelled) setLoading(false);
+        if (
+          !controller.signal.aborted &&
+          isCurrentEditor(lifecycle)
+        ) {
+          setLoading(false);
+        }
       }
     };
+
     load();
-    return () => {
-      cancelled = true;
-    };
+
+    return () => controller.abort();
   }, [id, isEditMode, user?.id]);
+
 
   const navigateTo = (index, behavior = "smooth") => {
     const next = Math.max(0, Math.min(index, slides.length - 1));
     const viewport = carouselRef.current;
 
-    programmaticScrollRef.current = true;
     setActiveIndex(next);
 
     if (viewport) {
@@ -239,8 +436,6 @@ const CreateSlideshow = () => {
         left: viewport.clientWidth * next,
         behavior,
       });
-    } else {
-      programmaticScrollRef.current = false;
     }
   };
 
@@ -271,6 +466,7 @@ const CreateSlideshow = () => {
     );
 
   const addSelected = () => {
+    if (writePendingRef.current) return;
     const additions = selectedIds.flatMap((nasheedId) => {
       const nasheed = nasheedMap[nasheedId];
       if (!nasheed) return [];
@@ -299,6 +495,7 @@ const CreateSlideshow = () => {
   };
 
   const addCustomSlide = () => {
+    if (writePendingRef.current) return;
     const nextIndex = slides.length;
     const slide = {
       id: makeId(),
@@ -517,64 +714,180 @@ const CreateSlideshow = () => {
     return null;
   };
 
+
   const save = async () => {
-    if (!token || !user?.id)
-      return notify("You must be logged in to save a slideshow.");
-    const problem = validateBeforeSave();
-    if (problem) return notify(problem);
-    setSaving(true);
-    try {
-      const response = await fetch(
-        isEditMode
-          ? `${baseURL}/slideshow/${id}`
-          : `${baseURL}/slideshow/create`,
-        {
-          method: isEditMode ? "PUT" : "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(
-            buildSlideshowPayload({ title, slides, creatorId: user.id }),
-          ),
-        },
+    const lifecycle = lifecycleRef.current;
+
+    if (
+      !user?.id ||
+      !isCurrentEditor(lifecycle)
+    ) {
+      return notify(
+        "You must be signed in to save a slideshow.",
       );
-      const result = await response.json();
-      if (!response.ok)
-        throw new Error(result.message || "Failed to save slideshow");
+    }
+
+    if (
+      loading ||
+      loadError ||
+      deleteDialog ||
+      writePendingRef.current
+    ) {
+      return;
+    }
+
+    if (
+      getApiCooldown(savePath, {
+        method: saveMethod,
+        auth: "required",
+      })
+    ) {
+      return;
+    }
+
+    const problem = validateBeforeSave();
+
+    if (problem) return notify(problem);
+
+    writePendingRef.current = true;
+    setSaving(true);
+    clearNotification();
+
+    let succeeded = false;
+
+    try {
+      await apiRequest(savePath, {
+        method: saveMethod,
+        auth: "required",
+        signal: lifecycle.controller.signal,
+        body: buildSlideshowPayload({
+          title,
+          slides,
+        }),
+      });
+
+      if (!isCurrentEditor(lifecycle)) return;
+
+      succeeded = true;
+
       notify(
-        isEditMode ? "Slideshow updated." : "Slideshow created.",
+        isEditMode
+          ? "Slideshow updated."
+          : "Slideshow created.",
         "success",
       );
-      setTimeout(() => navigate("/"), 700);
+
+      navigationTimerRef.current = setTimeout(() => {
+        if (isCurrentEditor(lifecycle)) {
+          navigate("/");
+        }
+      }, 700);
     } catch (error) {
-      notify(error.message);
+      if (!isCurrentEditor(lifecycle)) return;
+
+      notifyWriteError(
+        error,
+        savePath,
+        saveMethod,
+        "Failed to save slideshow.",
+      );
     } finally {
-      setSaving(false);
+      if (!succeeded && isCurrentEditor(lifecycle)) {
+        writePendingRef.current = false;
+        setSaving(false);
+      }
     }
   };
+
 
   const destroy = async () => {
-    setDeleting(true);
-    try {
-      const response = await fetch(`${baseURL}/slideshow/${id}`, {
+    const lifecycle = lifecycleRef.current;
+
+    if (
+      !isEditMode ||
+      !user?.id ||
+      !isCurrentEditor(lifecycle) ||
+      loading ||
+      loadError ||
+      !deleteDialog ||
+      !slideshowPath ||
+      writePendingRef.current
+    ) {
+      return;
+    }
+
+    if (
+      getApiCooldown(slideshowPath, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
+        auth: "required",
+      })
+    ) {
+      return;
+    }
+
+    writePendingRef.current = true;
+    setDeleting(true);
+    clearNotification();
+
+    let succeeded = false;
+
+    try {
+      await apiRequest(slideshowPath, {
+        method: "DELETE",
+        auth: "required",
+        signal: lifecycle.controller.signal,
       });
-      const result = await response.json();
-      if (!response.ok)
-        throw new Error(result.message || "Failed to delete slideshow");
+
+      if (!isCurrentEditor(lifecycle)) return;
+
+      succeeded = true;
+
       setDeleteDialog(false);
       notify("Slideshow deleted.", "success");
-      setTimeout(() => navigate("/"), 700);
+
+      navigationTimerRef.current = setTimeout(() => {
+        if (isCurrentEditor(lifecycle)) {
+          navigate("/");
+        }
+      }, 700);
     } catch (error) {
-      notify(error.message);
+      if (!isCurrentEditor(lifecycle)) return;
+
+      notifyWriteError(
+        error,
+        slideshowPath,
+        "DELETE",
+        "Failed to delete slideshow.",
+      );
     } finally {
-      setDeleting(false);
+      if (!succeeded && isCurrentEditor(lifecycle)) {
+        writePendingRef.current = false;
+        setDeleting(false);
+      }
     }
   };
 
+
   if (loading) return <Loader />;
+
+  if (loadError) {
+    return (
+      <Container sx={{ py: 4 }}>
+        <Stack spacing={2}>
+          <Alert severity="error">
+            {loadError}
+          </Alert>
+
+          <Button
+            variant="outlined"
+            onClick={() => navigate("/")}
+          >
+            Back to home
+          </Button>
+        </Stack>
+      </Container>
+    );
+  }
 
   return (
     <>
@@ -618,21 +931,52 @@ const CreateSlideshow = () => {
       >
         <SnackbarAlert
           open={alert.open}
-          onClose={() => setAlert((a) => ({ ...a, open: false }))}
+          onClose={() => setAlert((a) => ({
+            ...a,
+            open: false,
+          }))}
           message={alert.message}
           type={alert.type}
+          persistent={alert.persistent}
         />
-        <Dialog open={deleteDialog} onClose={() => setDeleteDialog(false)}>
+        <Dialog
+          open={deleteDialog}
+          onClose={() => {
+            if (!writePendingRef.current) {
+              setDeleteDialog(false);
+            }
+          }}
+        >
           <DialogTitle>Delete this slideshow permanently?</DialogTitle>
+          <ApiCooldownNotice
+            cooldown={deleteCooldown}
+            compact
+            sx={{ mx: 3, mb: 1 }}
+          />
           <DialogActions>
-            <Button onClick={() => setDeleteDialog(false)}>Cancel</Button>
+            <Button
+              disabled={writeBusy}
+              onClick={() => {
+                if (!writePendingRef.current) {
+                  setDeleteDialog(false);
+                }
+              }}
+            >
+              Cancel
+            </Button>
             <Button
               color="error"
               variant="contained"
-              disabled={deleting}
+              disabled={
+                saving ||
+                deleting ||
+                deleteCooldown.isCoolingDown
+              }
               onClick={destroy}
             >
-              Delete
+              {deleting
+                ? "Deleting..."
+                : getCooldownButtonLabel("Delete", deleteCooldown)}
             </Button>
           </DialogActions>
         </Dialog>
@@ -659,6 +1003,7 @@ const CreateSlideshow = () => {
             <TextField
               label="Slideshow title"
               value={title}
+              disabled={writeBusy}
               onChange={(e) => setTitle(e.target.value)}
               size="small"
               sx={{ minWidth: { md: 280 } }}
@@ -673,24 +1018,54 @@ const CreateSlideshow = () => {
                 )
               }
               onClick={save}
-              disabled={saving}
+              disabled={
+                saving ||
+                deleting ||
+                deleteDialog ||
+                saveCooldown.isCoolingDown
+              }
             >
-              {isEditMode ? "Update" : "Save"} slideshow
+              {saving
+                ? "Saving..."
+                : getCooldownButtonLabel(
+                  isEditMode
+                    ? "Update slideshow"
+                    : "Save slideshow",
+                  saveCooldown,
+                )}
             </Button>
             {isEditMode && (
               <Button
                 color="error"
                 variant="outlined"
                 startIcon={<DeleteOutline />}
-                onClick={() => setDeleteDialog(true)}
+                onClick={() => {
+                  if (
+                    !writePendingRef.current &&
+                    !getApiCooldown(slideshowPath, {
+                      method: "DELETE",
+                      auth: "required",
+                    })
+                  ) {
+                    setDeleteDialog(true);
+                  }
+                }}
+                disabled={
+                  saving ||
+                  deleting ||
+                  deleteCooldown.isCoolingDown
+                }
               >
-                Delete
+                {getCooldownButtonLabel("Delete", deleteCooldown)}
               </Button>
             )}
           </Stack>
-
+          <ApiCooldownNotice cooldown={saveCooldown} />
           <Box
+            inert={writeBusy ? "" : undefined}
+            aria-busy={writeBusy}
             sx={{
+              opacity: writeBusy ? 0.65 : 1,
               display: "grid",
               gridTemplateColumns: {
                 xs: "1fr",
@@ -1055,7 +1430,15 @@ const CreateSlideshow = () => {
             </Paper>
           </Box>
 
-          <Paper sx={{ ...panelSx, minWidth: 0 }}>
+          <Paper
+            inert={writeBusy ? "" : undefined}
+            aria-busy={writeBusy}
+            sx={{
+              ...panelSx,
+              minWidth: 0,
+              opacity: writeBusy ? 0.65 : 1,
+            }}
+          >
             <Stack spacing={1.5}>
               <Stack
                 direction="row"
@@ -1103,8 +1486,8 @@ const CreateSlideshow = () => {
                   <Box
                     ref={carouselRef}
                     onScroll={(e) => {
-                      if (programmaticScrollRef.current) return;
-
+                      // Smooth scrolling can be interrupted. Follow the actual
+                      // viewport even when the browser never fires scrollend.
                       const viewport = e.currentTarget;
                       const width = viewport.clientWidth;
 
@@ -1118,21 +1501,6 @@ const CreateSlideshow = () => {
                       setActiveIndex((previous) =>
                         previous === index ? previous : index,
                       );
-                    }}
-                    onScrollEnd={(e) => {
-                      programmaticScrollRef.current = false;
-
-                      const viewport = e.currentTarget;
-                      const width = viewport.clientWidth;
-
-                      if (!width) return;
-
-                      const index = Math.min(
-                        slides.length - 1,
-                        Math.max(0, Math.round(viewport.scrollLeft / width)),
-                      );
-
-                      setActiveIndex(index);
                     }}
                     sx={{
                       display: "flex",
@@ -2114,6 +2482,37 @@ const CreateSlideshow = () => {
         </Stack>
       </Container>
     </>
+  );
+};
+
+const CreateSlideshow = () => {
+  const { user } = useAuth();
+  const { id } = useParams();
+  const navigate = useNavigate();
+
+  if (!user?.id) {
+    return (
+      <Container sx={{ py: 4 }}>
+        <Stack spacing={2}>
+          <Alert severity="info">
+            You must be signed in to create or edit a slideshow.
+          </Alert>
+
+          <Button
+            variant="outlined"
+            onClick={() => navigate("/")}
+          >
+            Back to home
+          </Button>
+        </Stack>
+      </Container>
+    );
+  }
+
+  return (
+    <SlideshowEditor
+      key={`${user.id}:${id || "new"}`}
+    />
   );
 };
 

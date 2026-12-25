@@ -1,16 +1,22 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { act } from "react";
+import { getConfig, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { useAuth } from "./AuthContext";
+import { AuthProvider } from "./AuthContext";
+import { AUTH_EXPIRED_EVENT } from "../utils/apiClient";
 import Header from "./Header";
 
-jest.mock("./AuthContext", () => ({ useAuth: jest.fn() }));
 jest.mock("@react-oauth/google", () => ({
   GoogleOAuthProvider: ({ children }) => children,
   useGoogleLogin: () => jest.fn(),
 }));
+
+// user-event and React Testing Library resolve different DOM installations.
+// Give keyboard and pointer events the same React update boundary.
+const userEventDom = jest.requireActual("@testing-library/dom");
+const originalWrapper = userEventDom.getConfig().eventWrapper;
+beforeAll(() => userEventDom.configure({ eventWrapper: getConfig().eventWrapper }));
+afterAll(() => userEventDom.configure({ eventWrapper: originalWrapper }));
 
 const originalFetch = global.fetch;
 afterEach(() => {
@@ -20,16 +26,30 @@ afterEach(() => {
 
 const Location = () => <output>{useLocation().pathname}</output>;
 
-const click = (element) => act(() => userEvent.click(element));
+const click = (element) => userEvent.click(element);
+
+function jsonResponse(body, status = 200) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: new Headers({ "Content-Type": "application/json" }),
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+  };
+}
 
 function openMenu(auth, path = "/") {
-  useAuth.mockReturnValue(auth);
+  if (auth.loggedIn) {
+    localStorage.setItem("token", `header.${btoa(JSON.stringify(auth.user))}.signature`);
+  }
   render(
     <MemoryRouter
       initialEntries={[path]}
       future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
     >
-      <Header isHome={path === "/"} />
+      <AuthProvider>
+        <Header isHome={path === "/"} />
+      </AuthProvider>
       <Location />
     </MemoryRouter>,
   );
@@ -37,10 +57,9 @@ function openMenu(auth, path = "/") {
 }
 
 test("guests can expand the inline join form and submit a session code", async () => {
-  global.fetch = jest.fn().mockResolvedValue({
-    ok: true,
-    json: async () => ({ foundLiveSession: { isActive: true } }),
-  });
+  global.fetch = jest.fn(async () => jsonResponse({
+    foundLiveSession: { sessionId: "ABC123", isActive: true, leaderUserId: "host" },
+  }));
   openMenu({ loggedIn: false });
   expect(screen.getByRole("menuitem", { name: "Sign in" })).toBeInTheDocument();
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
@@ -54,9 +73,9 @@ test("guests can expand the inline join form and submit a session code", async (
   fireEvent.change(input, {
     target: { value: " ABC123 " },
   });
-  act(() => userEvent.tab());
+  userEvent.tab();
   expect(joinButton).toHaveFocus();
-  act(() => userEvent.keyboard("{Enter}"));
+  userEvent.keyboard("{Enter}");
 
   expect(await screen.findByText("/session/ABC123")).toBeInTheDocument();
 });
@@ -79,7 +98,7 @@ test("the signed-in menu displays the account above creation actions and sign-ou
     "Sign out",
   ]);
   expect(items[0]).toHaveFocus();
-  expect(menu.firstElementChild).toHaveTextContent("Usman Qadri");
+  expect(menu).toHaveTextContent(/^Usman Qadri\s*New Nasheed/);
 });
 
 test("secondary pages put Home first and retain the creation actions", () => {
@@ -99,7 +118,7 @@ test("secondary pages put Home first and retain the creation actions", () => {
 });
 
 test("an incorrect code keeps the menu and join field open on the current page", async () => {
-  global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 404 });
+  global.fetch = jest.fn(async () => jsonResponse({ message: "Not found" }, 404));
   openMenu({ loggedIn: false }, "/create/session");
 
   click(screen.getByRole("menuitem", { name: "Join live session" }));
@@ -141,25 +160,26 @@ test("tapping a disabled action shows its tooltip without hovering", async () =>
 });
 
 test("the menu disables hosting again while a session is active", async () => {
-  global.fetch = jest.fn().mockResolvedValue({
-    ok: true,
-    json: async () => ({ liveSessions: [{ sessionId: "abc123", isActive: true }] }),
-  });
+  global.fetch = jest.fn(async () => jsonResponse({
+    liveSessions: [{ sessionId: "abc123", leaderUserId: "host", isActive: true, startedAt: "2026-01-01T00:00:00Z" }],
+  }));
 
   openMenu({ loggedIn: true, user: { id: "host", name: "Host" } });
 
   expect(await screen.findByRole("menuitem", { name: "Resume hosted session" })).toBeInTheDocument();
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  const [url, request] = global.fetch.mock.calls[0];
+  expect(url).toMatch(/\/live-session$/);
+  expect(request.headers.get("Authorization")).toBe(`Bearer ${localStorage.getItem("token")}`);
   expect(screen.getByRole("menuitem", { name: "Host a session" })).toHaveAttribute("aria-disabled", "true");
 });
 
 test("hosting from the menu starts a session without a presentation", async () => {
-  localStorage.setItem("token", "host-token");
-  global.fetch = jest.fn(async (url) => ({
-    ok: true,
-    json: async () => url.endsWith("/live-session/create")
+  global.fetch = jest.fn(async (url) => jsonResponse(
+    url.endsWith("/live-session/create")
       ? { sessionId: "abc123" }
       : { liveSessions: [] },
-  }));
+  ));
 
   openMenu({ loggedIn: true, user: { id: "host" } });
   fireEvent.click(screen.getByRole("menuitem", { name: "Host a session" }));
@@ -175,15 +195,24 @@ test("hosting from the menu starts a session without a presentation", async () =
 });
 
 test("hosting with a rejected token expires the sign-in and shows an alert", async () => {
-  localStorage.setItem("token", "expired-token");
-  const expireSession = jest.fn();
   global.fetch = jest.fn(async (url) => url.endsWith("/live-session/create")
-    ? { status: 401 }
-    : { ok: true, json: async () => ({ liveSessions: [] }) });
+    ? jsonResponse({ message: "Unauthorized" }, 401)
+    : jsonResponse({ liveSessions: [] }));
 
-  openMenu({ loggedIn: true, user: { id: "host" }, expireSession });
-  fireEvent.click(screen.getByRole("menuitem", { name: "Host a session" }));
-
-  expect(await screen.findByText("Your sign-in expired. Sign in again to continue.")).toBeInTheDocument();
-  expect(expireSession).toHaveBeenCalledWith("expired-token");
+  openMenu({ loggedIn: true, user: { id: "host" } });
+  const rejectedToken = localStorage.getItem("token");
+  const expired = jest.fn();
+  window.addEventListener(AUTH_EXPIRED_EVENT, expired);
+  try {
+    fireEvent.click(screen.getByRole("menuitem", { name: "Host a session" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your sign-in expired. Sign in again to continue.",
+    );
+    expect(expired).toHaveBeenCalledWith(expect.objectContaining({
+      detail: { token: rejectedToken },
+    }));
+    expect(localStorage.getItem("token")).toBeNull();
+  } finally {
+    window.removeEventListener(AUTH_EXPIRED_EVENT, expired);
+  }
 });

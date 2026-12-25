@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { AuthProvider } from "../components/AuthContext";
 import Home from "./Home";
 
@@ -19,7 +19,7 @@ const token = `header.${btoa(JSON.stringify({ id: "user-1" }))}.signature`;
 const originalFetch = global.fetch;
 const Location = () => {
   const { pathname, search } = useLocation();
-  return <output>{pathname + search}</output>;
+  return <span>{pathname + search}</span>;
 };
 
 afterEach(() => {
@@ -56,7 +56,10 @@ async function openLibrary({
       future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
     >
       <AuthProvider>
-        <Home />
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/create/:type" element={null} />
+        </Routes>
         <Location />
       </AuthProvider>
     </MemoryRouter>,
@@ -137,7 +140,9 @@ test("a guest can open a shared nasheed and close it without clearing unrelated 
 test("home shows a dismissible notice after a live session ends", async () => {
   await openLibrary({ url: { pathname: "/", state: { liveSessionEnded: true } } });
 
-  expect(screen.getByRole("alert")).toHaveTextContent("This live session has ended");
+  const notice = screen.getByRole("status");
+  expect(notice).toHaveTextContent("This live session has ended");
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(notice).not.toBeInTheDocument());
   expect(await screen.findByPlaceholderText("Search for a nasheed")).toBeInTheDocument();
 });

@@ -1,5 +1,4 @@
-
-import React, { useEffect, useState } from "react";
+import React, { useRef, useState } from "react";
 
 import {
     Box,
@@ -27,15 +26,13 @@ export default function CueLyricsDialog({
     lineMap,
     onClose,
     onApply,
+    disabled = false,
+    canInteract,
 }) {
-    const [drafts, setDrafts] = useState({});
-
-    useEffect(() => {
-        if (!open || !cue) return;
-
+    const [drafts, setDrafts] = useState(() => {
         const initial = {};
 
-        for (const id of cue.lineIds || []) {
+        for (const id of cue?.lineIds || []) {
             const lineId = String(id);
             const original = lineMap.get(lineId);
 
@@ -55,11 +52,50 @@ export default function CueLyricsDialog({
             }
         }
 
-        setDrafts(initial);
-    }, [open, cue, lineMap]);
+        return initial;
+    });
+
+    const draftsRef = useRef(drafts);
+    const interactionAllowed = () => {
+        return Boolean(
+            open &&
+            cue &&
+            !disabled &&
+            canInteract?.() === true
+        );
+    };
+
+    const commitDrafts = (update) => {
+        if (!interactionAllowed()) {
+            return false;
+        }
+
+        const next = typeof update === "function"
+            ? update(draftsRef.current)
+            : update;
+
+        draftsRef.current = next;
+
+        setDrafts(next);
+
+        return true;
+    };
 
     const updateField = (lineId, field, value) => {
-        setDrafts((previous) => ({
+        if (
+            !interactionAllowed() ||
+            !LYRIC_FIELDS.some(
+                ({ key }) => key === field
+            ) ||
+            !Object.prototype.hasOwnProperty.call(
+                draftsRef.current,
+                lineId
+            )
+        ) {
+            return;
+        }
+
+        commitDrafts((previous) => ({
             ...previous,
             [lineId]: {
                 ...previous[lineId],
@@ -69,11 +105,21 @@ export default function CueLyricsDialog({
     };
 
     const resetLine = (lineId) => {
+        if (!interactionAllowed()) return;
+
         const original = lineMap.get(lineId);
 
-        if (!original) return;
+        if (
+            !original ||
+            !Object.prototype.hasOwnProperty.call(
+                draftsRef.current,
+                lineId
+            )
+        ) {
+            return;
+        }
 
-        setDrafts((previous) => ({
+        commitDrafts((previous) => ({
             ...previous,
             [lineId]: {
                 arab: original.arab ?? "",
@@ -84,6 +130,8 @@ export default function CueLyricsDialog({
     };
 
     const resetAll = () => {
+        if (!interactionAllowed()) return;
+
         const restored = {};
 
         for (const id of cue?.lineIds || []) {
@@ -99,7 +147,7 @@ export default function CueLyricsDialog({
             };
         }
 
-        setDrafts(restored);
+        commitDrafts(restored);
     };
 
     const buildOverrides = () => {
@@ -111,7 +159,7 @@ export default function CueLyricsDialog({
 
         for (const lineId of lineIds) {
             const original = lineMap.get(lineId);
-            const draft = drafts[lineId];
+            const draft = draftsRef.current[lineId];
 
             if (!original || !draft) continue;
 
@@ -136,15 +184,29 @@ export default function CueLyricsDialog({
     };
 
     const handleApply = () => {
-        if (!cue) return;
+        if (!interactionAllowed()) {
+            return;
+        }
 
-        onApply(cue.startMs, buildOverrides());
+        onApply(
+            cue.startMs,
+            buildOverrides()
+        );
+    };
+
+    const handleClose = () => {
+        if (!interactionAllowed()) {
+            return;
+        }
+
+        onClose();
     };
 
     return (
         <Dialog
             open={open}
-            onClose={onClose}
+            onClose={handleClose}
+            disableEscapeKeyDown={disabled}
             fullWidth
             maxWidth="md"
         >
@@ -205,7 +267,7 @@ export default function CueLyricsDialog({
 
                                         <Button
                                             size="small"
-                                            disabled={!isModified}
+                                            disabled={disabled || !isModified}
                                             onClick={() => resetLine(lineId)}
                                         >
                                             Restore line
@@ -244,6 +306,7 @@ export default function CueLyricsDialog({
 
                                                     <TextField
                                                         label={label}
+                                                        disabled={disabled}
                                                         value={draft[key]}
                                                         onChange={(event) =>
                                                             updateField(
@@ -280,6 +343,7 @@ export default function CueLyricsDialog({
                                                     {changed && (
                                                         <Button
                                                             size="small"
+                                                            disabled={disabled}
                                                             onClick={() =>
                                                                 updateField(
                                                                     lineId,
@@ -303,19 +367,27 @@ export default function CueLyricsDialog({
             </DialogContent>
 
             <DialogActions>
-                <Button onClick={resetAll} color="inherit">
+                <Button
+                    onClick={resetAll}
+                    color="inherit"
+                    disabled={disabled}
+                >
                     Reset all
                 </Button>
 
                 <Box sx={{ flex: 1 }} />
 
-                <Button onClick={onClose}>
+                <Button
+                    onClick={handleClose}
+                    disabled={disabled}
+                >
                     Cancel
                 </Button>
 
                 <Button
                     variant="contained"
                     onClick={handleApply}
+                    disabled={disabled}
                 >
                     Apply changes
                 </Button>

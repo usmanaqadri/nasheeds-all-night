@@ -1,35 +1,62 @@
-import { baseURL } from "./constants";
+
+import { apiRequest } from "./apiClient";
 import unidecode from "unidecode";
 
-export const generatePDF = async (resource) => {
-  if (!resource?._id)
-    throw new Error("Save the nasheed or slideshow before exporting.");
-  const type = resource.type === "slideshow" ? "slideshow" : "nasheed";
-  const response = await fetch(`${baseURL}/nasheed/generate-pdf`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    // Add your application's existing auth credentials/header if required.
-    body: JSON.stringify({
-      type,
-      id: resource._id,
-      ...(type === "slideshow" && resource.arrangedBy
-        ? { arrangedBy: resource.arrangedBy }
-        : {}),
-    }),
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.message || "PDF generation failed");
+export const generatePDF = async (
+  resource,
+  {
+    sessionId,
+    signal,
+  } = {}
+) => {
+  if (!resource?._id) {
+    throw new Error(
+      "Save the nasheed or slideshow before exporting."
+    );
   }
-  const blob = await response.blob();
+
+  const type =
+    resource.type === "slideshow"
+      ? "slideshow"
+      : "nasheed";
+
+  const blob = await apiRequest(
+    "/nasheed/generate-pdf",
+    {
+      method: "POST",
+      auth: "optional",
+      responseType: "blob",
+      signal,
+      body: {
+        type,
+        id: resource._id,
+        ...(sessionId ? { sessionId } : {}),
+      },
+    }
+  );
+
+  if (signal?.aborted) return;
+
   const url = URL.createObjectURL(blob);
+
   try {
     const link = document.createElement("a");
+
     link.href = url;
-    link.download = `${unidecode(resource.engTitle || resource.title || type)}.pdf`;
+
+    link.download = `${unidecode(
+      resource.engTitle ||
+      resource.title ||
+      type
+    )}.pdf`;
+
     document.body.appendChild(link);
-    link.click();
-    link.remove();
+
+    try {
+      link.click();
+    } finally {
+      link.remove();
+    }
   } finally {
     URL.revokeObjectURL(url);
   }

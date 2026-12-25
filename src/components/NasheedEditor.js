@@ -1,5 +1,10 @@
-import React, { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   Box,
   Button,
@@ -50,7 +55,18 @@ import getCaretCoordinates from "textarea-caret";
 import { CSS } from "@dnd-kit/utilities";
 import { DragIndicator } from "@mui/icons-material";
 
-import { baseURL } from "../utils/constants";
+import {
+  apiRequest,
+  getApiCooldown,
+} from "../utils/apiClient";
+
+import { useApiCooldown } from "../hooks/useApiCooldown";
+
+import ApiCooldownNotice from "./ApiCooldownNotice";
+
+import {
+  getCooldownButtonLabel,
+} from "../utils/cooldownFeedback";
 import { useAuth } from "./AuthContext";
 import { SnackbarAlert } from "../utils/helperFunctions";
 import { updateFootnotesForTextChange } from "../utils/footnoteOffsets";
@@ -59,6 +75,10 @@ import { MetadataEditor } from "./MetadataEditor";
 import { sanitizeArabic } from "../utils/sanitizeArabic";
 import FormattedLine from "./FormattedLine";
 import PerformanceManager from "./performance/PerformanceManager";
+import {
+  getErrorFeedback,
+  FEEDBACK_CATEGORIES,
+} from "../utils/errorFeedback";
 
 const newId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(12)))
@@ -411,13 +431,20 @@ const emptyNasheed = () => {
 };
 
 export default function NasheedEditor({ mode = "edit" }) {
+  const { user, loggedIn } = useAuth();
+  const { key } = useLocation();
+  const { slug } = useParams();
+  // A draft belongs to one route and authorization context, including creation.
+  const identity = JSON.stringify([key, slug, mode, loggedIn, user?.id, user?.admin]);
+  return <Editor key={identity} mode={mode} slug={slug} user={user} />;
+}
+
+function Editor({ mode, slug, user }) {
   const isCreating = mode === "create";
   const navigate = useNavigate();
-  const { slug } = useParams();
-  const { user } = useAuth();
 
   const [nasheed, setNasheed] = useState(null);
-  const [draft, setDraft] = useState(() =>
+  const [draft, setDraftInternal] = useState(() =>
     isCreating ? emptyNasheed() : null,
   );
   const [loading, setLoading] = useState(!isCreating);
@@ -429,25 +456,40 @@ export default function NasheedEditor({ mode = "edit" }) {
   const [footnoteDialogOpen, setFootnoteDialogOpen] = useState(false);
   const [performanceManagerOpen, setPerformanceManagerOpen] =
     useState(false);
+  const saveInFlightRef = useRef(null);
+  const setDraft = (nextDraft) => {
+    if (saveInFlightRef.current) {
+      return;
+    }
+
+    setDraftInternal(nextDraft);
+  };
+
 
   useEffect(() => {
     if (isCreating) return;
+
     let cancelled = false;
+    const controller = new AbortController();
 
     async function load() {
       setLoading(true);
       setMessage(null);
 
+      // Clear previously loaded content.
+      setNasheed(null);
+      setDraftInternal(null);
+      setEditing(false);
+      setPerformanceManagerOpen(false);
+
       try {
-        const response = await fetch(
-          `${baseURL}/nasheed/${encodeURIComponent(slug)}`,
+        const { foundNasheed } = await apiRequest(
+          `/nasheed/${encodeURIComponent(slug)}`,
+          {
+            auth: user?.id ? "required" : "none",
+            signal: controller.signal,
+          }
         );
-
-        if (!response.ok) {
-          throw new Error(`Failed to load: ${response.status}`);
-        }
-
-        const { foundNasheed } = await response.json();
 
         if (!foundNasheed) {
           throw new Error("Nasheed not found");
@@ -455,28 +497,96 @@ export default function NasheedEditor({ mode = "edit" }) {
 
         if (!cancelled) {
           setNasheed(foundNasheed);
-          setDraft(structuredClone(foundNasheed));
+          setDraftInternal(structuredClone(foundNasheed));
         }
       } catch (error) {
-        if (!cancelled) {
-          setMessage({ type: "error", text: error.message });
+        if (
+          cancelled ||
+          error.name === "AbortError" ||
+          error.status === 401
+        ) {
+          return;
         }
+
+        setMessage({
+          type: "error",
+          text: error.message,
+        });
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
     load();
+
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [slug, isCreating]);
+  }, [slug, isCreating, user?.id]);
 
-  const canEdit =
-    !!user &&
-    (isCreating ||
-      user.admin ||
-      String(nasheed?.creatorId) === String(user.id));
+
+  const isNasheedOwner = Boolean(
+    user?.id &&
+    nasheed &&
+    String(nasheed.creatorId) === String(user.id)
+  );
+
+  const canModerateNasheed = Boolean(
+    user?.id &&
+    user.admin === true &&
+    nasheed?.isPublic === true
+  );
+
+  const canEdit = Boolean(
+    user?.id &&
+    (
+      isCreating ||
+      isNasheedOwner ||
+      canModerateNasheed
+    )
+  );
+
+  const savePath = isCreating
+    ? "/nasheed/create"
+    : nasheed?._id
+      ? `/nasheed/${nasheed._id}`
+      : null;
+
+  const saveMethod = isCreating ? "POST" : "PUT";
+  const token = localStorage.getItem("token");
+
+  useLayoutEffect(() => {
+    const cancelSave = () => {
+      const request = saveInFlightRef.current;
+      saveInFlightRef.current = null;
+      request?.abort();
+    };
+    const handleStorage = (event) => {
+      if (event.key !== "token" && event.key !== null) return;
+      cancelSave();
+      setSaving(false);
+    };
+    setSaving(false);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener("storage", handleStorage);
+      cancelSave();
+    };
+  }, [token, savePath]);
+
+  const saveCooldown = useApiCooldown(savePath, {
+    method: saveMethod,
+    auth: "required",
+    enabled: Boolean(
+      canEdit &&
+      editing &&
+      draft &&
+      savePath
+    ),
+  });
 
   const change = (field, value) => {
     setDraft((prev) => ({ ...prev, [field]: value }));
@@ -738,34 +848,55 @@ export default function NasheedEditor({ mode = "edit" }) {
   };
 
   const save = async () => {
-    if (!canEdit || !draft) return;
+    if (
+      !canEdit ||
+      !editing ||
+      !draft ||
+      !savePath ||
+      token !== localStorage.getItem("token") ||
+      saving ||
+      footnoteDialogOpen ||
+      saveInFlightRef.current
+    ) {
+      return;
+    }
 
-    const token = localStorage.getItem("token");
-    if (!token) {
-      setMessage({
-        type: "error",
-        text: "You must be logged in.",
-      });
+    const activeCooldown = getApiCooldown(savePath, {
+      method: saveMethod,
+      auth: "required",
+    });
+
+    if (activeCooldown) {
       return;
     }
 
     if (!draft.engTitle.trim() || !draft.arabTitle.trim()) {
-      setMessage({ type: "error", text: "Both titles are required." });
+      setMessage({
+        type: "error",
+        text: "Both titles are required.",
+      });
       return;
     }
+
+    const request = new AbortController();
+    saveInFlightRef.current = request;
+    const ownsSave = () =>
+      saveInFlightRef.current === request &&
+      !request.signal.aborted &&
+      localStorage.getItem("token") === token;
 
     setSaving(true);
     setMessage(null);
 
-    const cleanedStanzas = draft.stanzas.map((stanza) => ({
-      ...stanza,
-      lines: stanza.lines.map((line) => ({
-        ...line,
-        arab: sanitizeArabic(line.arab || ""),
-      })),
-    }));
-
     try {
+      const cleanedStanzas = draft.stanzas.map((stanza) => ({
+        ...stanza,
+        lines: stanza.lines.map((line) => ({
+          ...line,
+          arab: sanitizeArabic(line.arab || ""),
+        })),
+      }));
+
       // Only send editable fields; preserve IDs and references.
       const payload = {
         arabTitle: sanitizeArabic(draft.arabTitle),
@@ -782,61 +913,119 @@ export default function NasheedEditor({ mode = "edit" }) {
         performers: draft.performers || [],
         tags: draft.tags || [],
         alternateTitles: draft.alternateTitles || [],
+
         ...(isCreating
           ? {
-            creatorId: user.id,
             isPublic: false,
             recordings: draft.recordings || [],
-            collections: draft.collections || [],
           }
           : {}),
       };
 
-      const response = await fetch(
-        isCreating
-          ? `${baseURL}/nasheed/create`
-          : `${baseURL}/nasheed/${nasheed._id}`,
+      const result = await apiRequest(
+        savePath,
         {
-          method: isCreating ? "POST" : "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(payload),
-        },
+          method: saveMethod,
+          auth: "required",
+          body: payload,
+          signal: request.signal,
+        }
       );
 
-      const result = await response.json();
+      if (!ownsSave()) return;
 
-      if (!response.ok) {
-        throw new Error(result.message || "Failed to save nasheed");
-      }
+      const savedNasheed =
+        result.nasheed ||
+        result.createdNasheed ||
+        result;
 
-      const savedNasheed = result.nasheed || result.createdNasheed || result;
       if (isCreating) {
-        // The create endpoint should return the new document with its slug.
         if (savedNasheed.slug) {
-          navigate(`/${encodeURIComponent(savedNasheed.slug)}`);
+          navigate(
+            `/${encodeURIComponent(savedNasheed.slug)}`
+          );
         } else {
           setMessage({
             type: "success",
             text: "Nasheed created successfully.",
           });
+
           setNasheed(savedNasheed);
-          setDraft(emptyNasheed());
+          setDraftInternal(emptyNasheed());
         }
       } else {
         setNasheed(savedNasheed);
-        setDraft(structuredClone(savedNasheed));
+        setDraftInternal(structuredClone(savedNasheed));
         setEditing(false);
-        setMessage({ type: "success", text: "Nasheed updated successfully." });
+
+        setMessage({
+          type: "success",
+          text: "Nasheed updated successfully.",
+        });
       }
     } catch (error) {
-      setMessage({ type: "error", text: error.message });
+      if (!ownsSave()) return;
+      const feedback = getErrorFeedback(error, {
+        fallbackMessage:
+          "Unable to confirm that the nasheed was saved.",
+      });
+
+      if (!feedback) {
+        return;
+      }
+
+      if (
+        feedback.category === FEEDBACK_CATEGORIES.RATE_LIMIT
+      ) {
+        const activeCooldown = getApiCooldown(savePath, {
+          method: saveMethod,
+          auth: "required",
+        });
+
+        setMessage(
+          activeCooldown
+            ? null
+            : {
+              type: "warning",
+              text: "Too many requests. Please try again later.",
+            }
+        );
+
+        return;
+      }
+
+      if (feedback.code === "REQUEST_BODY_TOO_LARGE") {
+        setMessage({
+          type: "error",
+          text: "This nasheed exceeds the permitted submission size. Reduce its content and try again.",
+        });
+
+        return;
+      }
+
+      if (
+        feedback.category === FEEDBACK_CATEGORIES.NETWORK
+      ) {
+        setMessage({
+          type: "error",
+          text: "Unable to confirm that the nasheed was saved. Check your connection and verify whether the changes were saved before trying again.",
+        });
+
+        return;
+      }
+
+      setMessage({
+        type: feedback.type,
+        text: feedback.message,
+      });
     } finally {
-      setSaving(false);
+      if (saveInFlightRef.current === request) {
+        saveInFlightRef.current = null;
+        setSaving(false);
+      }
     }
   };
+
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -1089,6 +1278,13 @@ export default function NasheedEditor({ mode = "edit" }) {
         </Alert>
       )}
 
+      {editing && canEdit && (
+        <ApiCooldownNotice
+          cooldown={saveCooldown}
+          sx={{ mb: 2 }}
+        />
+      )}
+
       <div className="nasheed-editor-layout">
         <div className="nasheed-three-column-layout">
           {/* LEFT: Metadata */}
@@ -1096,12 +1292,19 @@ export default function NasheedEditor({ mode = "edit" }) {
             <MetadataEditor
               draft={draft}
               setDraft={setDraft}
-              readOnly={!editing}
+              readOnly={!editing || saving}
             />
           </aside>
 
           {/* CENTER: Nasheed */}
-          <main className="container nasheed-main-container">
+          <main
+            className="container nasheed-main-container"
+            inert={saving ? "" : undefined}
+            aria-busy={saving}
+            style={{
+              opacity: saving ? 0.65 : 1,
+            }}
+          >
             {!editing ? (
               <>
                 <div className="edit-title">
@@ -1331,13 +1534,20 @@ export default function NasheedEditor({ mode = "edit" }) {
               <>
                 <Button
                   variant="contained"
+                  disabled={saving}
                   onClick={() => {
+                    if (saveInFlightRef.current) {
+                      return;
+                    }
+
                     if (isCreating) {
                       navigate("/");
                     } else {
-                      setDraft(structuredClone(nasheed));
+                      setDraftInternal(structuredClone(nasheed));
                       setEditing(false);
                     }
+
+                    setMessage(null);
                   }}
                   sx={{ backgroundColor: "#A42A04" }}
                 >
@@ -1347,14 +1557,20 @@ export default function NasheedEditor({ mode = "edit" }) {
                 <Button
                   variant="contained"
                   onClick={save}
-                  disabled={saving || !canEdit}
+                  disabled={
+                    saving ||
+                    !canEdit ||
+                    footnoteDialogOpen ||
+                    saveCooldown.isCoolingDown
+                  }
                   sx={{ backgroundColor: "#2f7c31" }}
                 >
                   {saving
                     ? "Saving..."
-                    : isCreating
-                      ? "Create Nasheed"
-                      : "Save"}
+                    : getCooldownButtonLabel(
+                      isCreating ? "Create Nasheed" : "Save",
+                      saveCooldown
+                    )}
                 </Button>
               </>
             )}

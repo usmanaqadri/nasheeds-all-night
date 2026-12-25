@@ -1,6 +1,13 @@
 import { jwtDecode } from "jwt-decode";
-import { createContext, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+} from "react";
 import { SnackbarAlert } from "../utils/helperFunctions";
+import { AUTH_EXPIRED_EVENT } from "../utils/apiClient";
 
 const AuthContext = createContext();
 
@@ -32,17 +39,36 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  const signOut = () => {
+  const signOut = useCallback(() => {
     localStorage.removeItem("token");
     setLoggedIn(false);
     setUser(null);
-  };
+  }, []);
 
-  const expireSession = (token) => {
+  const expireSession = useCallback((token) => {
     if (token !== localStorage.getItem("token")) return;
+
     signOut();
     setShowExpiredNotice(true);
-  };
+  }, [signOut]);
+
+  useEffect(() => {
+    const handleAuthExpired = (event) => {
+      expireSession(event.detail?.token);
+    };
+
+    window.addEventListener(
+      AUTH_EXPIRED_EVENT,
+      handleAuthExpired
+    );
+
+    return () => {
+      window.removeEventListener(
+        AUTH_EXPIRED_EVENT,
+        handleAuthExpired
+      );
+    };
+  }, [expireSession]);
 
   return (
     <AuthContext.Provider
