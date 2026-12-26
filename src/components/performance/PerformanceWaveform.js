@@ -444,7 +444,7 @@ export default function PerformanceWaveform({
             setError("Unable to load waveform.");
         });
 
-        regions.on("region-updated", (region) => {
+        const handleRegionInteraction = (region, action) => {
             if (
                 regionsRef.current !== regions ||
                 !ownsReadySource()
@@ -483,8 +483,13 @@ export default function PerformanceWaveform({
                 !currentCuesRef.current.includes(cue) ||
                 cue.startMs !== oldStartMs
             ) {
-                restorePosition();
+                if (action === "move") restorePosition();
 
+                return;
+            }
+
+            if (action === "seek") {
+                wavesurfer.setTime(oldStartMs / 1000);
                 return;
             }
 
@@ -511,6 +516,14 @@ export default function PerformanceWaveform({
             if (accepted !== true) {
                 restorePosition();
             }
+        };
+
+        regions.on("region-clicked", (region) => {
+            handleRegionInteraction(region, "seek");
+        });
+
+        regions.on("region-updated", (region) => {
+            handleRegionInteraction(region, "move");
         });
 
         return () => {
@@ -824,7 +837,7 @@ export default function PerformanceWaveform({
             >
                 {disabled
                     ? "Waveform interactions are temporarily disabled."
-                    : "Click or drag the waveform to seek. Drag green markers to adjust existing cues."}
+                    : "Click or drag the waveform to seek. Click a green marker to jump to its cue or drag it to adjust the timestamp."}
             </Typography>
         </Stack>
     );

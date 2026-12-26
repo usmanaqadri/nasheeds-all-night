@@ -216,6 +216,22 @@ body {
   color: #888;
 }
 
+.nasheed-block-preview {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #222;
+  font: 20px/1.4 var(--nasheed-latin-font);
+}
+
+.nasheed-block-preview:lang(ar) {
+  font: 24px/1.6 var(--nasheed-arab-font);
+}
+
+.nasheed-block-preview:lang(ur) {
+  font: 20px/2 var(--nasheed-urdu-font);
+}
+
 .nasheed-block-actions { display: flex; gap: 0; }
 
 .nasheed-block-actions .MuiIconButton-root,

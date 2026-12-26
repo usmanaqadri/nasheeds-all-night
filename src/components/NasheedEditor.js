@@ -26,6 +26,8 @@ import {
   Popover,
 } from "@mui/material";
 import {
+  ExpandMore,
+  ExpandLess,
   ArrowUpward,
   ArrowDownward,
   Add,
@@ -109,6 +111,8 @@ const move = (items, from, to) => {
 function SortableSequenceBlock({
   id,
   item,
+  collapsed,
+  onToggle,
   index,
   lines,
   isRefrain,
@@ -119,6 +123,7 @@ function SortableSequenceBlock({
   onRemoveLineFromRefrain,
   onRemove,
   onDuplicate,
+  onInsert,
   onMakeRefrain,
   onEditFootnote,
   onAddFootnote,
@@ -133,6 +138,12 @@ function SortableSequenceBlock({
     isDragging,
   } = useSortable({ id });
   const [selection, setSelection] = useState(null);
+
+  const type = item.type === "stanza"
+    ? "Stanza"
+    : isRefrain ? "Repeated Refrain" : "Refrain (Editable)";
+  const label = `${type} ${index + 1}`;
+  const preview = collapsed && lines.find((line) => line.arab || line.rom || line.eng);
 
   const handleTextSelection = (event, lineId) => {
     const textarea = event.target;
@@ -182,21 +193,29 @@ function SortableSequenceBlock({
       ref={setNodeRef}
       className="nasheed-sequence-block"
       style={{
+        paddingBlock: collapsed ? 0 : undefined,
         transform: CSS.Transform.toString(transform),
         transition,
         opacity: isDragging ? 0.5 : 1,
       }}
     >
       <div className="nasheed-block-toolbar">
-        <span className="nasheed-block-label">
-          {item.type === "refrain"
-            ? isRefrain
-              ? "Repeated Refrain"
-              : "Refrain (Editable)"
-            : `Stanza ${index + 1}`}
-        </span>
+        <IconButton
+          size="small"
+          aria-label={`${collapsed ? "Expand" : "Collapse"} ${label}`}
+          aria-expanded={!collapsed}
+          onClick={onToggle}
+        >
+          {collapsed ? <ExpandMore /> : <ExpandLess />}
+        </IconButton>
+        <span className="nasheed-block-label">{label}</span>
 
         <div className="nasheed-block-actions">
+          {collapsed && (
+            <IconButton size="small" title="Insert New Stanza" aria-label={`Insert new stanza after ${label}`} onClick={onInsert}>
+              <Add fontSize="small" />
+            </IconButton>
+          )}
           <IconButton
             size="small"
             title="Drag to reorder"
@@ -235,7 +254,16 @@ function SortableSequenceBlock({
         </div>
       </div>
 
-      {lines.map((line, lineIndex) => (
+      {preview && (
+        <div
+          className="nasheed-block-preview"
+          lang={preview.arab ? preview.language || "ar" : "en"}
+          dir="auto"
+        >
+          {preview.arab || preview.rom || preview.eng}
+        </div>
+      )}
+      {!collapsed && lines.map((line, lineIndex) => (
         <div className="nasheed-edit-line" key={line._id}>
           <div className="nasheed-line-actions">
             <IconButton
@@ -356,7 +384,7 @@ function SortableSequenceBlock({
       ))}
 
       <Popover
-        open={Boolean(selection)}
+        open={!collapsed && Boolean(selection)}
         anchorReference="anchorPosition"
         anchorPosition={
           selection?.anchorPosition || {
@@ -399,7 +427,7 @@ function SortableSequenceBlock({
         </Button>
       </Popover>
 
-      {!isRefrain && (
+      {!collapsed && !isRefrain && (
         <Button size="large" onClick={onAddLine} sx={{ mt: 1 }}>
           + Add Line
         </Button>
@@ -456,6 +484,26 @@ function Editor({ mode, slug, user }) {
   const [footnoteDialogOpen, setFootnoteDialogOpen] = useState(false);
   const [performanceManagerOpen, setPerformanceManagerOpen] =
     useState(false);
+  // Repeats share lyric IDs, but each sequence object survives moves independently.
+  const [collapsed, setCollapsed] = useState(() => new Set());
+  const sequence = draft?.sequence;
+  useEffect(() => {
+    setCollapsed((current) => {
+      if (!current.size) return current;
+      const remaining = new Set(sequence?.filter((item) => current.has(item)));
+      return remaining.size === current.size ? current : remaining;
+    });
+  }, [sequence]);
+
+  const toggleBlock = (item) => {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (next.has(item)) next.delete(item);
+      else next.add(item);
+      return next;
+    });
+  };
+
   const saveInFlightRef = useRef(null);
   const setDraft = (nextDraft) => {
     if (saveInFlightRef.current) {
@@ -1387,6 +1435,22 @@ function Editor({ mode, slug, user }) {
                 </div>
 
                 <div className="body nasheed-edit-body">
+                  <Stack direction="row" justifyContent="center" spacing={1}>
+                    <Button
+                      size="small"
+                      disabled={sequence.every((item) => collapsed.has(item))}
+                      onClick={() => setCollapsed(new Set(sequence))}
+                    >
+                      Collapse All
+                    </Button>
+                    <Button
+                      size="small"
+                      disabled={!collapsed.size}
+                      onClick={() => setCollapsed(new Set())}
+                    >
+                      Expand All
+                    </Button>
+                  </Stack>
                   <DndContext
                     sensors={sensors}
                     collisionDetection={closestCenter}
@@ -1424,6 +1488,8 @@ function Editor({ mode, slug, user }) {
                             <SortableSequenceBlock
                               id={`seq-${index}`}
                               item={item}
+                              collapsed={collapsed.has(item)}
+                              onToggle={() => toggleBlock(item)}
                               index={index}
                               lines={lines}
                               isRefrain={isRefrain}
@@ -1453,6 +1519,7 @@ function Editor({ mode, slug, user }) {
                               onEditFootnote={openEditFootnoteDialog}
                               onRemove={() => removeSequenceItem(index)}
                               onDuplicate={() => repeatSequenceItem(index)}
+                              onInsert={() => insertStanzaAt(index + 1)}
                               onMakeRefrain={() => makeRefrain(stanzaId, index)}
                               onRemoveLineFromRefrain={(lineId) =>
                                 removeLineFromRefrain(item.refrainId, lineId)
@@ -1466,6 +1533,7 @@ function Editor({ mode, slug, user }) {
                             <Box
                               sx={{
                                 textAlign: "center",
+                                display: collapsed.has(item) ? "none" : "block",
                                 my: 0.25,
                                 opacity: 0.4,
                                 transition: "opacity 0.2s",
