@@ -95,7 +95,7 @@ test.each([
     </MemoryRouter>,
   );
 
-  fireEvent.keyDown(document.activeElement, { key: "Escape", code: "Escape" });
+  fireEvent.keyDown(screen.getByText("Third line"), { key: "Escape", code: "Escape" });
 
   const dialog = screen.getByRole("dialog", {
     name: `Are you sure you want to ${action} the session?`,
@@ -104,7 +104,7 @@ test.each([
   expect(onClose).not.toHaveBeenCalled();
   expect(onPresentationIndexChange).not.toHaveBeenCalled();
 
-  fireEvent.keyDown(document.activeElement, { key: "Escape", code: "Escape" });
+  fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
   expect(onClose).not.toHaveBeenCalled();
 });

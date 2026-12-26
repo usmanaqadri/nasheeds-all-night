@@ -1,11 +1,19 @@
 /* eslint-disable no-unused-vars */
-import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import React, {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useMemo,
+  useRef,
+} from "react";
 import {
   Box,
   Modal,
   IconButton,
   Slider,
   CircularProgress,
+  Alert,
   Tooltip,
   Dialog,
   DialogActions,
@@ -16,7 +24,11 @@ import {
   ListItemText,
   ListItemIcon,
 } from "@mui/material";
-import { Link, useNavigate } from "react-router-dom";
+import {
+  Link,
+  useNavigate,
+  useLocation,
+} from "react-router-dom";
 import {
   CastConnectedOutlined,
   Close,
@@ -43,7 +55,14 @@ import { SnackbarAlert } from "../utils/helperFunctions";
 import { useAuth } from "./AuthContext";
 import { FootnotePopper } from "./FootnotePopper";
 import { createLiveSession } from "../utils/liveSession";
-import { baseURL } from "../utils/constants";
+import { apiRequest, getApiCooldown } from "../utils/apiClient";
+import { useApiCooldown } from "../hooks/useApiCooldown";
+import ApiCooldownNotice from "./ApiCooldownNotice";
+import { getCooldownButtonLabel } from "../utils/cooldownFeedback";
+import {
+  getErrorFeedback,
+  FEEDBACK_CATEGORIES,
+} from "../utils/errorFeedback";
 import { getNasheedSlides } from "../utils/nasheedSlides";
 import { sanitizeArabic } from "../utils/sanitizeArabic";
 import FormattedLine from "./FormattedLine";
@@ -128,10 +147,14 @@ export default function MyModal({
   sessionMeta = null,
   shareUrl = null,
 }) {
-  const { user, expireSession } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const isSlideshow = nasheed?.type === "slideshow";
-  const slideshowSections = nasheed?.slides || [];
+  const slideshowSections = useMemo(
+    () => nasheed?.slides || [],
+    [nasheed?.slides]
+  );
   const slideshowScreens = useMemo(
     () => (isSlideshow ? buildSlideshowScreens(slideshowSections) : []),
     [isSlideshow, slideshowSections],
@@ -157,6 +180,17 @@ export default function MyModal({
   } = nasheed;
   const isSessionMode = Boolean(sessionMeta);
   const token = localStorage.getItem("token");
+  const pdfPath = "/nasheed/generate-pdf";
+
+  const pdfCooldown = useApiCooldown(pdfPath, {
+    method: "POST",
+    auth: "optional",
+    enabled: Boolean(
+      open &&
+      _id &&
+      (!isSessionMode || sessionMeta?.sessionCode)
+    ),
+  });
   const {
     performance,
     performances,
@@ -172,11 +206,19 @@ export default function MyModal({
     seekToIntro,
     finish: finishPerformance,
     stop: stopPerformance,
+    loadingPerformances,
+    publicCollectionFeedback,
+    privateCollectionFeedback,
+    detailFeedback,
+    retryDetail,
+    retryPublicCollection,
+    retryPrivateCollection,
     error: performanceError,
   } = usePerformance({
     nasheedId: _id,
     enabled: open && !isSlideshow && !isSessionMode,
     token,
+    userId: user?.id,
   });
   const performanceSlides = useMemo(
     () => getPerformanceSlides(nasheed, performance),
@@ -200,6 +242,8 @@ export default function MyModal({
   const [pdfFailed, setPdfFailed] = useState(false);
   const [alertMessage, setAlertMessage] = useState(null);
   const [showAlert, setShowAlert] = useState(false);
+  const [alertType, setAlertType] = useState("error");
+  const [alertPersistent, setAlertPersistent] = useState(false);
   const [shareNotice, setShareNotice] = useState(null);
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [mode, setMode] = useState(isMobile ? "scroll" : "presentation");
@@ -216,6 +260,88 @@ export default function MyModal({
   const [showSessionExitDialog, setShowSessionExitDialog] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [startingSession, setStartingSession] = useState(false);
+
+  const lifecycleRef = useRef(null);
+  const pendingStart = useRef(false);
+  const pendingDelete = useRef(false);
+  const pendingPDF = useRef(false);
+  const pdfResetTimer = useRef(null);
+
+
+  useLayoutEffect(() => {
+    const lifecycle = {
+      controller: new AbortController(),
+      token: localStorage.getItem("token"),
+    };
+
+    lifecycleRef.current = lifecycle;
+
+    pendingStart.current = false;
+    pendingDelete.current = false;
+    pendingPDF.current = false;
+
+    setStartingSession(false);
+    setDeleting(false);
+    setShowAlert(false);
+    setAlertMessage(null);
+    setAlertType("error");
+    setAlertPersistent(false);
+
+    return () => {
+      lifecycle.controller.abort();
+      lifecycleRef.current = null;
+
+      pendingStart.current = false;
+      pendingDelete.current = false;
+      pendingPDF.current = false;
+
+      clearTimeout(pdfResetTimer.current);
+      pdfResetTimer.current = null;
+    };
+  }, [
+    open,
+    _id,
+    isSlideshow,
+    isSessionMode,
+    sessionMeta?.sessionCode,
+    user?.id,
+    location.key,
+  ]);
+
+
+  const isCurrentLifecycle = (lifecycle) =>
+    Boolean(
+      lifecycle &&
+      lifecycleRef.current === lifecycle &&
+      !lifecycle.controller.signal.aborted &&
+      lifecycle.token === localStorage.getItem("token")
+    );
+
+  const canExecuteWrite = (lifecycle) =>
+    Boolean(
+      open &&
+      lifecycle?.token &&
+      isCurrentLifecycle(lifecycle)
+    );
+
+  const clearOperationAlert = () => {
+    setShowAlert(false);
+    setAlertMessage(null);
+    setAlertType("error");
+    setAlertPersistent(false);
+  };
+
+  const showOperationAlert = (
+    message,
+    type = "error",
+    persistent = false
+  ) => {
+    setAlertMessage(message);
+    setAlertType(type);
+    setAlertPersistent(persistent);
+    setShowAlert(true);
+  };
+
   const [performanceMenuAnchor, setPerformanceMenuAnchor] =
     useState(null);
   const performanceIndex = useMemo(() => {
@@ -472,6 +598,7 @@ export default function MyModal({
     : null;
   const updatePresentationIndex = useCallback(
     (nextIndex) => {
+      if (disablePresentationControls) return;
       if (closeHostedPresentation && nextIndex >= totalScreens) {
         closeHostedPresentation();
         return;
@@ -503,6 +630,7 @@ export default function MyModal({
       }
     },
     [
+      disablePresentationControls,
       isSyncedPerformance,
       performanceSlides,
       seekToTime,
@@ -518,13 +646,20 @@ export default function MyModal({
 
   const handleSessionAwareCloseRequest = useCallback(() => {
     if (closeHostedPresentation) {
+      if (disablePresentationControls) return;
+
       closeHostedPresentation();
     } else if (isSessionMode) {
       setShowSessionExitDialog(true);
     } else {
       onClose();
     }
-  }, [closeHostedPresentation, isSessionMode, onClose]);
+  }, [
+    closeHostedPresentation,
+    disablePresentationControls,
+    isSessionMode,
+    onClose,
+  ]);
 
   const handleUserKeyPress = useCallback(
     (e) => {
@@ -643,79 +778,389 @@ export default function MyModal({
     }
   };
 
-  const allowEdit =
+  const allowEdit = Boolean(
     !isMobile &&
     !isSessionMode &&
     !isSlideshow &&
     nasheed.slug &&
-    (user?.admin || nasheed.creatorId === user?.id);
-  const allowSlideshowManage =
-    !isMobile &&
+    user?.id &&
+    (
+      String(nasheed.creatorId) === String(user.id) ||
+      (
+        user.admin === true &&
+        nasheed.isPublic === true
+      )
+    )
+  );
+  const allowSlideshowManage = Boolean(
     isSlideshow &&
     !isSessionMode &&
     _id &&
-    (user?.admin || nasheed.creatorId === user?.id);
+    user?.id &&
+    String(nasheed.creatorId) === String(user.id)
+  );
 
-  const canStartSession =
-    !isSessionMode && _id && token && user?.id &&
-    (isSlideshow ? nasheed.creatorId === user.id : nasheed.isPublic);
+  const isContentOwner = Boolean(
+    user?.id &&
+    String(nasheed.creatorId) === String(user.id)
+  );
 
-  const handleStartSession = async (event) => {
-    event.stopPropagation();
-    if (startingSession) return;
+  const canStartSession = Boolean(
+    !isSessionMode &&
+    _id &&
+    token &&
+    user?.id &&
+    (
+      isSlideshow
+        ? isContentOwner
+        : nasheed.isPublic === true || isContentOwner
+    )
+  );
 
-    setStartingSession(true);
-    try {
-      const sessionId = await createLiveSession(
-        { type: isSlideshow ? "slideshow" : "nasheed", id: _id },
-        token,
-        {
-          currentSlideIndex: Math.max(0, Math.min(currentIndex, (isSlideshow ? totalScreens : defaultSlides.length) - 1)),
-          replaceActive: true,
-        },
-      );
-      navigate(`/session/${sessionId}`);
-    } catch (error) {
-      if (error.status === 401) {
-        expireSession(token);
-        return;
-      }
-      setAlertMessage(error.message || "Failed to create live session.");
-      setShowAlert(true);
-    } finally {
-      setStartingSession(false);
+  const startSessionPath = "/live-session/create";
+
+  const startSessionCooldown = useApiCooldown(startSessionPath, {
+    method: "POST",
+    auth: "required",
+    enabled: Boolean(open && canStartSession),
+  });
+
+  const slideshowDeletePath = allowSlideshowManage
+    ? `/slideshow/${encodeURIComponent(_id)}`
+    : null;
+
+  const slideshowDeleteCooldown = useApiCooldown(
+    slideshowDeletePath,
+    {
+      method: "DELETE",
+      auth: "required",
+      enabled: Boolean(open && allowSlideshowManage),
     }
-  };
+  );
 
-  const handleDeleteSlideshow = async () => {
-    if (!token || !_id) {
+  const handleExportPDF = async (event) => {
+    event.stopPropagation();
+
+    const lifecycle = lifecycleRef.current;
+
+    if (
+      !open ||
+      !_id ||
+      pendingPDF.current ||
+      pendingDelete.current ||
+      !isCurrentLifecycle(lifecycle)
+    ) {
       return;
     }
 
-    setDeleting(true);
+    if (isSessionMode && !sessionMeta?.sessionCode) {
+      return;
+    }
+
+    if (
+      getApiCooldown(pdfPath, {
+        method: "POST",
+        auth: "optional",
+      })
+    ) {
+      return;
+    }
+
+    pendingPDF.current = true;
+
+    clearTimeout(pdfResetTimer.current);
+    pdfResetTimer.current = null;
+
+    clearOperationAlert();
+
+    setLoadingPDF(true);
+    setPdfGenerated(false);
+    setPdfFailed(false);
 
     try {
-      const response = await fetch(`${baseURL}/slideshow/${_id}`, {
-        method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+      await generatePDF(nasheed, {
+        sessionId: isSessionMode
+          ? sessionMeta.sessionCode
+          : undefined,
+        signal: lifecycle.controller.signal,
       });
 
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || "Failed to delete slideshow.");
+      if (!isCurrentLifecycle(lifecycle)) {
+        return;
       }
+
+      setPdfGenerated(true);
+
+      pdfResetTimer.current = setTimeout(() => {
+        pdfResetTimer.current = null;
+
+        if (isCurrentLifecycle(lifecycle)) {
+          setPdfGenerated(false);
+        }
+      }, 1000);
+    } catch (error) {
+      if (
+        !isCurrentLifecycle(lifecycle) ||
+        error.status === 401
+      ) {
+        return;
+      }
+
+      const feedback = getErrorFeedback(error, {
+        fallbackMessage: "Unable to generate the PDF.",
+      });
+
+      if (!feedback) return;
+
+      if (feedback.category === FEEDBACK_CATEGORIES.RATE_LIMIT) {
+        const activeCooldown = getApiCooldown(pdfPath, {
+          method: "POST",
+          auth: "optional",
+        });
+
+        if (!activeCooldown) {
+          showOperationAlert(
+            "Too many PDF requests. Please wait before trying again.",
+            "warning",
+            true
+          );
+        }
+
+        return;
+      }
+
+      if (feedback.category === FEEDBACK_CATEGORIES.NETWORK) {
+        showOperationAlert(
+          "Unable to download the PDF. Check your connection and try again.",
+          "error",
+          true
+        );
+      } else {
+        showOperationAlert(
+          feedback.message,
+          feedback.type,
+          feedback.persistent
+        );
+      }
+
+      setPdfFailed(true);
+
+      pdfResetTimer.current = setTimeout(() => {
+        pdfResetTimer.current = null;
+
+        if (isCurrentLifecycle(lifecycle)) {
+          setPdfFailed(false);
+        }
+      }, 1000);
+    } finally {
+      if (isCurrentLifecycle(lifecycle)) {
+        pendingPDF.current = false;
+        setLoadingPDF(false);
+      }
+    }
+  };
+
+  const handleStartSession = async (event) => {
+    event.stopPropagation();
+
+    const lifecycle = lifecycleRef.current;
+
+    if (
+      pendingStart.current ||
+      pendingDelete.current ||
+      !canStartSession ||
+      !canExecuteWrite(lifecycle)
+    ) {
+      return;
+    }
+
+    if (
+      getApiCooldown(startSessionPath, {
+        method: "POST",
+        auth: "required",
+      })
+    ) {
+      return;
+    }
+
+    pendingStart.current = true;
+    setStartingSession(true);
+
+    clearOperationAlert();
+
+    try {
+      const sessionId = await createLiveSession(
+        {
+          type: isSlideshow ? "slideshow" : "nasheed",
+          id: _id,
+        },
+        {
+          currentSlideIndex: Math.max(
+            0,
+            Math.min(
+              currentIndex,
+              (isSlideshow
+                ? totalScreens
+                : defaultSlides.length) - 1
+            )
+          ),
+          replaceActive: true,
+          signal: lifecycle.controller.signal,
+        }
+      );
+
+      if (!isCurrentLifecycle(lifecycle)) return;
+
+      navigate(`/session/${sessionId}`);
+    } catch (error) {
+      if (
+        !isCurrentLifecycle(lifecycle) ||
+        error.status === 401
+      ) {
+        return;
+      }
+
+      const feedback = getErrorFeedback(error, {
+        fallbackMessage: "Unable to create the live session.",
+      });
+
+      if (!feedback) return;
+
+      if (feedback.category === FEEDBACK_CATEGORIES.RATE_LIMIT) {
+        if (
+          !getApiCooldown(startSessionPath, {
+            method: "POST",
+            auth: "required",
+          })
+        ) {
+          showOperationAlert(
+            "Too many session creation requests. Please wait before trying again.",
+            "warning",
+            true
+          );
+        }
+
+        return;
+      }
+
+      if (feedback.category === FEEDBACK_CATEGORIES.NETWORK) {
+        showOperationAlert(
+          "Unable to confirm whether the live session was created. " +
+          "Check your hosted session before trying again.",
+          "warning",
+          true
+        );
+
+        return;
+      }
+
+      showOperationAlert(
+        feedback.message,
+        feedback.type,
+        feedback.persistent
+      );
+    } finally {
+      if (isCurrentLifecycle(lifecycle)) {
+        pendingStart.current = false;
+        setStartingSession(false);
+      }
+    }
+  };
+
+
+  const handleDeleteSlideshow = async () => {
+    const lifecycle = lifecycleRef.current;
+
+    if (
+      !open ||
+      !showDeleteDialog ||
+      pendingDelete.current ||
+      pendingStart.current ||
+      pendingPDF.current ||
+      !allowSlideshowManage ||
+      !slideshowDeletePath ||
+      !canExecuteWrite(lifecycle)
+    ) {
+      return;
+    }
+
+    if (
+      getApiCooldown(slideshowDeletePath, {
+        method: "DELETE",
+        auth: "required",
+      })
+    ) {
+      return;
+    }
+
+    pendingDelete.current = true;
+    setDeleting(true);
+
+    clearOperationAlert();
+
+    try {
+      await apiRequest(slideshowDeletePath, {
+        method: "DELETE",
+        auth: "required",
+        signal: lifecycle.controller.signal,
+      });
+
+      if (!isCurrentLifecycle(lifecycle)) return;
 
       onSlideshowDeleted(_id);
       setShowDeleteDialog(false);
     } catch (error) {
-      setAlertMessage(error.message || "Failed to delete slideshow.");
-      setShowAlert(true);
-      setTimeout(() => setShowAlert(false), 3000);
+      if (
+        !isCurrentLifecycle(lifecycle) ||
+        error.status === 401
+      ) {
+        return;
+      }
+
+      const feedback = getErrorFeedback(error, {
+        fallbackMessage: "Unable to delete the slideshow.",
+      });
+
+      if (!feedback) return;
+
+      if (feedback.category === FEEDBACK_CATEGORIES.RATE_LIMIT) {
+        if (
+          !getApiCooldown(slideshowDeletePath, {
+            method: "DELETE",
+            auth: "required",
+          })
+        ) {
+          showOperationAlert(
+            "Too many slideshow requests. Please wait before trying again.",
+            "warning",
+            true
+          );
+        }
+
+        return;
+      }
+
+      if (feedback.category === FEEDBACK_CATEGORIES.NETWORK) {
+        showOperationAlert(
+          "Unable to confirm whether the slideshow was deleted. " +
+          "Check your slideshows before trying again.",
+          "warning",
+          true
+        );
+
+        return;
+      }
+
+      showOperationAlert(
+        feedback.message,
+        feedback.type,
+        feedback.persistent
+      );
     } finally {
-      setDeleting(false);
+      if (isCurrentLifecycle(lifecycle)) {
+        pendingDelete.current = false;
+        setDeleting(false);
+      }
     }
   };
 
@@ -735,7 +1180,7 @@ export default function MyModal({
       await navigator.clipboard.writeText(shareUrl);
       setShareNotice({ type: "success", message: "Link copied." });
     } catch {
-      setShareNotice({ type: "error", message: "Couldn’t copy the link. You can copy it from the address bar." });
+      setShareNotice({ type: "error", message: "Couldn't copy the link. You can copy it from the address bar." });
     }
   };
 
@@ -744,15 +1189,40 @@ export default function MyModal({
     handleSessionAwareCloseRequest();
   };
 
-  const handleConfirmSessionExit = () => {
-    setShowSessionExitDialog(false);
-
+  const handleConfirmSessionExit = async () => {
     if (sessionMeta?.isLeader) {
-      sessionMeta?.onEndSession?.();
+      if (
+        sessionMeta.endBlocked ||
+        sessionMeta.canOpenEndDialog?.() === false
+      ) {
+        return;
+      }
+
+      const ended = await sessionMeta.onEndSession?.();
+
+      if (ended) {
+        setShowSessionExitDialog(false);
+      }
+
       return;
     }
 
+    setShowSessionExitDialog(false);
     sessionMeta?.onLeaveSession?.();
+  };
+
+  const dismissSessionExitDialog = () => {
+    if (
+      sessionMeta?.isLeader &&
+      (
+        sessionMeta.endBusy ||
+        sessionMeta.canDismissEndDialog?.() === false
+      )
+    ) {
+      return;
+    }
+
+    setShowSessionExitDialog(false);
   };
 
   const renderNasheedEnglishWithFootnotes = (line, slideIndex) => {
@@ -1318,29 +1788,59 @@ export default function MyModal({
       <Box className="modal">
         <Dialog
           open={showDeleteDialog}
-          onClose={() => setShowDeleteDialog(false)}
+          onClose={() => {
+            if (!pendingDelete.current) {
+              setShowDeleteDialog(false);
+            }
+          }}
           onClick={(e) => e.stopPropagation()}
         >
           <DialogTitle>
             Are you sure you want to delete this slideshow?
           </DialogTitle>
+
+          <ApiCooldownNotice
+            cooldown={slideshowDeleteCooldown}
+            compact
+            sx={{ mx: 3, mb: 1 }}
+          />
+
           <DialogActions sx={{ px: 3, pb: 2 }}>
-            <Button onClick={() => setShowDeleteDialog(false)} color="inherit">
+            <Button
+              onClick={() => {
+                if (!pendingDelete.current) {
+                  setShowDeleteDialog(false);
+                }
+              }}
+              disabled={deleting}
+              color="inherit"
+            >
               Cancel
             </Button>
+
             <Button
               onClick={handleDeleteSlideshow}
               color="error"
               variant="contained"
-              disabled={deleting}
+              disabled={
+                deleting ||
+                startingSession ||
+                loadingPDF ||
+                slideshowDeleteCooldown.isCoolingDown
+              }
             >
-              Delete
+              {deleting
+                ? "Deleting..."
+                : getCooldownButtonLabel(
+                  "Delete",
+                  slideshowDeleteCooldown
+                )}
             </Button>
           </DialogActions>
         </Dialog>
         <Dialog
           open={showSessionExitDialog}
-          onClose={() => setShowSessionExitDialog(false)}
+          onClose={dismissSessionExitDialog}
           onClick={(e) => e.stopPropagation()}
           fullWidth
           maxWidth="xs"
@@ -1351,6 +1851,14 @@ export default function MyModal({
               ? "Are you sure you want to end the session?"
               : "Are you sure you want to leave the session?"}
           </DialogTitle>
+          {sessionMeta?.isLeader &&
+            sessionMeta.endCooldown?.isCoolingDown && (
+              <Box sx={{ px: 3, pb: 1 }}>
+                <ApiCooldownNotice
+                  cooldown={sessionMeta.endCooldown}
+                />
+              </Box>
+            )}
           <DialogActions
             sx={{
               px: 3,
@@ -1364,7 +1872,11 @@ export default function MyModal({
             }}
           >
             <Button
-              onClick={() => setShowSessionExitDialog(false)}
+              onClick={dismissSessionExitDialog}
+              disabled={Boolean(
+                sessionMeta?.isLeader &&
+                sessionMeta.endBusy
+              )}
               color="inherit"
             >
               Cancel
@@ -1373,8 +1885,19 @@ export default function MyModal({
               onClick={handleConfirmSessionExit}
               color={sessionMeta?.isLeader ? "error" : "primary"}
               variant="contained"
+              disabled={Boolean(
+                sessionMeta?.isLeader &&
+                sessionMeta.endBlocked
+              )}
             >
-              {sessionMeta?.isLeader ? "End session" : "Leave session"}
+              {sessionMeta?.isLeader
+                ? sessionMeta.endingSession
+                  ? "Ending session..."
+                  : getCooldownButtonLabel(
+                    "End session",
+                    sessionMeta.endCooldown
+                  )
+                : "Leave session"}
             </Button>
           </DialogActions>
         </Dialog>
@@ -1508,11 +2031,11 @@ export default function MyModal({
 
                         if (isSelected) return;
 
+                        if (!selectPerformance(item._id)) return;
+
                         setCounter(0);
                         setPreviewSlide(null);
                         setAutoFollow(true);
-
-                        selectPerformance(item._id);
                       }}
                       sx={{
                         py: 1.5,
@@ -1567,11 +2090,26 @@ export default function MyModal({
                   },
                 },
               }}
-              title="Start live session">
+              title={
+                startingSession
+                  ? "Starting live session..."
+                  : getCooldownButtonLabel(
+                    "Start live session",
+                    startSessionCooldown
+                  )
+              }
+            >
               <span onClick={(event) => event.stopPropagation()}>
                 <IconButton
-                  aria-label="Start live session"
-                  disabled={startingSession}
+                  aria-label={getCooldownButtonLabel(
+                    "Start live session",
+                    startSessionCooldown
+                  )}
+                  disabled={
+                    startingSession ||
+                    deleting ||
+                    startSessionCooldown.isCoolingDown
+                  }
                   onClick={handleStartSession}
                   sx={buttonStyles}
                 >
@@ -1586,9 +2124,10 @@ export default function MyModal({
           )}
           <SnackbarAlert
             open={showAlert}
-            onClose={() => setShowAlert(false)}
+            onClose={clearOperationAlert}
             message={alertMessage}
-            type={"error"}
+            type={alertType}
+            persistent={alertPersistent}
           />
           {!isMobile && !forcePresentationMode && (
             <>
@@ -1652,6 +2191,219 @@ export default function MyModal({
           type={shareNotice?.type}
           message={shareNotice?.message}
         />
+        <div
+          style={{
+            position: "absolute",
+            top: 64,
+            right: 12,
+            maxWidth: "calc(100% - 24px)",
+            zIndex: 2,
+            pointerEvents: "none",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "flex-end",
+            gap: 6,
+          }}
+        >
+          {open && !isSlideshow && !isSessionMode && (
+            <>
+              {loadingPerformances && (
+                <Box
+                  role="status"
+                  onClick={(event) => event.stopPropagation()}
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 1,
+                    fontSize: "12px",
+                    py: 0.5,
+                  }}
+                >
+                  <CircularProgress
+                    size={14}
+                    color="inherit"
+                    aria-hidden="true"
+                  />
+                  Retrieving recordings...
+                </Box>
+              )}
+
+              {detailFeedback && (
+                <Alert
+                  severity={detailFeedback.type || "warning"}
+                  variant="outlined"
+                  onClick={(event) => event.stopPropagation()}
+                  sx={{
+                    pointerEvents: "auto",
+                    fontSize: "12px",
+                    "& .MuiAlert-message": {
+                      width: "100%",
+                      minWidth: 0,
+                    },
+                  }}
+                >
+                  <Box sx={{ fontWeight: 600, mb: 0.5 }}>
+                    Recording unavailable
+                  </Box>
+
+                  {detailFeedback.message}
+
+                  {performances.some(
+                    (item) =>
+                      item._id === selectedPerformanceId &&
+                      item.isPublic
+                  ) ? (
+                    <Box sx={{ mt: 0.5 }}>
+                      <Button
+                        size="small"
+                        color="inherit"
+                        disabled={loadingPerformance}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          retryDetail();
+                        }}
+                        sx={{
+                          fontSize: "11px",
+                          textTransform: "none",
+                        }}
+                      >
+                        Retry recording
+                      </Button>
+                    </Box>
+                  ) : (
+                    <Box sx={{ mt: 0.5 }}>
+                      Close and reopen this nasheed to retrieve
+                      your recordings again.
+                    </Box>
+                  )}
+                </Alert>
+              )}
+
+              {publicCollectionFeedback && (
+                <Alert
+                  severity={publicCollectionFeedback.type || "warning"}
+                  variant="outlined"
+                  onClick={(event) => event.stopPropagation()}
+                  sx={{
+                    pointerEvents: "auto",
+                    fontSize: "12px",
+                    "& .MuiAlert-message": {
+                      width: "100%",
+                      minWidth: 0,
+                    },
+                  }}
+                >
+                  <Box sx={{ fontWeight: 600, mb: 0.5 }}>
+                    Public recordings unavailable
+                  </Box>
+
+                  {publicCollectionFeedback.message}
+
+                  <Box sx={{ mt: 0.5 }}>
+                    <Button
+                      size="small"
+                      color="inherit"
+                      disabled={loadingPerformances}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        retryPublicCollection();
+                      }}
+                      sx={{
+                        fontSize: "11px",
+                        textTransform: "none",
+                      }}
+                    >
+                      Retry public recordings
+                    </Button>
+                  </Box>
+                </Alert>
+              )}
+
+              {token && user?.id && privateCollectionFeedback && (
+                <Alert
+                  severity={privateCollectionFeedback.type || "warning"}
+                  variant="outlined"
+                  onClick={(event) => event.stopPropagation()}
+                  sx={{
+                    pointerEvents: "auto",
+                    fontSize: "12px",
+                    "& .MuiAlert-message": {
+                      width: "100%",
+                      minWidth: 0,
+                    },
+                  }}
+                >
+                  <Box sx={{ fontWeight: 600, mb: 0.5 }}>
+                    Your recordings unavailable
+                  </Box>
+
+                  {privateCollectionFeedback.message}
+
+                  {privateCollectionFeedback.category !==
+                    FEEDBACK_CATEGORIES.AUTHENTICATION && (
+                      <Box sx={{ mt: 0.5 }}>
+                        <Button
+                          size="small"
+                          color="inherit"
+                          disabled={loadingPerformances}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            retryPrivateCollection();
+                          }}
+                          sx={{
+                            fontSize: "11px",
+                            textTransform: "none",
+                          }}
+                        >
+                          Retry your recordings
+                        </Button>
+                      </Box>
+                    )}
+                </Alert>
+              )}
+            </>
+          )}
+
+          {pdfCooldown.isCoolingDown && (
+            <div>
+              <div style={{ fontSize: "12px", marginBottom: 3 }}>
+                PDF export
+              </div>
+
+              <ApiCooldownNotice
+                cooldown={pdfCooldown}
+                compact
+              />
+            </div>
+          )}
+
+          {startSessionCooldown.isCoolingDown && (
+            <div>
+              <div style={{ fontSize: "12px", marginBottom: 3 }}>
+                Live session creation
+              </div>
+
+              <ApiCooldownNotice
+                cooldown={startSessionCooldown}
+                compact
+              />
+            </div>
+          )}
+
+          {slideshowDeleteCooldown.isCoolingDown &&
+            !showDeleteDialog && (
+              <div>
+                <div style={{ fontSize: "12px", marginBottom: 3 }}>
+                  Slideshow deletion
+                </div>
+
+                <ApiCooldownNotice
+                  cooldown={slideshowDeleteCooldown}
+                  compact
+                />
+              </div>
+            )}
+        </div>
         <div className="modal-right-buttons">
           {closeHostedPresentation && (
             <Tooltip
@@ -1664,17 +2416,43 @@ export default function MyModal({
                   },
                 },
               }}
-              title="End session">
-              <IconButton
-                aria-label="End session"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setShowSessionExitDialog(true);
-                }}
-                sx={buttonStyles}
-              >
-                <StopCircleOutlined fontSize="large" />
-              </IconButton>
+              title={
+                sessionMeta?.endingSession
+                  ? "Ending session..."
+                  : getCooldownButtonLabel(
+                    "End session",
+                    sessionMeta?.endCooldown
+                  )
+              }
+            >
+              <span style={{ display: "inline-flex" }}>
+                <IconButton
+                  aria-label={
+                    sessionMeta?.endingSession
+                      ? "Ending session..."
+                      : getCooldownButtonLabel(
+                        "End session",
+                        sessionMeta?.endCooldown
+                      )
+                  }
+                  disabled={Boolean(sessionMeta?.endBlocked)}
+                  onClick={(event) => {
+                    event.stopPropagation();
+
+                    if (
+                      sessionMeta?.endBlocked ||
+                      sessionMeta?.canOpenEndDialog?.() === false
+                    ) {
+                      return;
+                    }
+
+                    setShowSessionExitDialog(true);
+                  }}
+                  sx={buttonStyles}
+                >
+                  <StopCircleOutlined fontSize="large" />
+                </IconButton>
+              </span>
             </Tooltip>
           )}
           {isSessionMode && sessionMeta?.onCopyLink && (
@@ -1735,17 +2513,50 @@ export default function MyModal({
                   },
                 },
               }}
-              title="Delete slideshow"
+              title={getCooldownButtonLabel(
+                "Delete slideshow",
+                slideshowDeleteCooldown
+              )}
             >
-              <IconButton
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowDeleteDialog(true);
-                }}
-                sx={buttonStyles}
-              >
-                <DeleteOutline fontSize="large" style={{ color: "white" }} />
-              </IconButton>
+              <span style={{ display: "inline-flex" }}>
+                <IconButton
+                  aria-label={getCooldownButtonLabel(
+                    "Delete slideshow",
+                    slideshowDeleteCooldown
+                  )}
+                  disabled={
+                    deleting ||
+                    startingSession ||
+                    loadingPDF ||
+                    slideshowDeleteCooldown.isCoolingDown
+                  }
+                  onClick={(e) => {
+                    e.stopPropagation();
+
+                    if (
+                      pendingDelete.current ||
+                      pendingStart.current ||
+                      pendingPDF.current ||
+                      !allowSlideshowManage ||
+                      !canExecuteWrite(lifecycleRef.current) ||
+                      getApiCooldown(slideshowDeletePath, {
+                        method: "DELETE",
+                        auth: "required",
+                      })
+                    ) {
+                      return;
+                    }
+
+                    setShowDeleteDialog(true);
+                  }}
+                  sx={buttonStyles}
+                >
+                  <DeleteOutline
+                    fontSize="large"
+                    style={{ color: "white" }}
+                  />
+                </IconButton>
+              </span>
             </Tooltip>
           )}
           {allowEdit && (
@@ -1771,68 +2582,66 @@ export default function MyModal({
               </IconButton>
             </Tooltip>
           )}
-          <IconButton
-            aria-label="Export as PDF"
-            sx={buttonStyles}
-            onClick={async (e) => {
-              e.stopPropagation();
-              if (loadingPDF || pdfFailed) return;
-              setLoadingPDF(true);
-              setPdfGenerated(false);
-              setPdfFailed(false);
-
-              try {
-                // 1. Trigger PDF generation
-                await generatePDF({
-                  ...nasheed,
-                  arrangedBy: user?.name || "Unknown",
-                });
-
-                // 2. Mark generation complete
-                setLoadingPDF(false);
-                setPdfGenerated(true);
-
-                // 3. Wait 1s for user to see ✅, then reset
-                setTimeout(() => setPdfGenerated(false), 1000);
-              } catch (err) {
-                console.error("PDF generation failed", err);
-                setAlertMessage(err.message);
-                setShowAlert(true);
-                setLoadingPDF(false);
-                setPdfFailed(true);
-                setTimeout(() => {
-                  setPdfFailed(false);
-                  setShowAlert(false);
-                }, 3000);
-              }
+          <Tooltip
+            placement="top"
+            title={
+              loadingPDF
+                ? "Generating PDF..."
+                : getCooldownButtonLabel("Export as PDF", pdfCooldown)
+            }
+            componentsProps={{
+              tooltip: {
+                sx: {
+                  fontSize: "12px",
+                  padding: "5px 10px",
+                },
+              },
             }}
           >
-            {loadingPDF ? (
-              <CircularProgress size={24} style={{ color: "white" }} />
-            ) : pdfGenerated ? (
-              <CheckCircleOutline
-                fontSize="large"
-                style={{ color: "#4caf50" }}
-              />
-            ) : pdfFailed ? (
-              <ErrorOutline fontSize="large" style={{ color: "#f44336" }} />
-            ) : (
-              <Tooltip
-                placement="top"
-                componentsProps={{
-                  tooltip: {
-                    sx: {
-                      fontSize: "12px",
-                      padding: "5px 10px",
-                    },
-                  },
-                }}
-                title="Export as PDF"
+            <span style={{ display: "inline-flex" }}>
+              <IconButton
+                aria-label={getCooldownButtonLabel(
+                  "Export as PDF",
+                  pdfCooldown
+                )}
+                sx={buttonStyles}
+                onClick={handleExportPDF}
+                disabled={
+                  !_id ||
+                  loadingPDF ||
+                  deleting ||
+                  pdfCooldown.isCoolingDown
+                }
               >
-                <PictureAsPdf fontSize="large" style={{ color: "white" }} />
-              </Tooltip>
-            )}
-          </IconButton>
+                {loadingPDF ? (
+                  <CircularProgress
+                    size={24}
+                    style={{ color: "white" }}
+                  />
+                ) : pdfCooldown.isCoolingDown ? (
+                  <PictureAsPdf
+                    fontSize="large"
+                    sx={{ color: "rgba(255, 255, 255, 0.45)" }}
+                  />
+                ) : pdfGenerated ? (
+                  <CheckCircleOutline
+                    fontSize="large"
+                    style={{ color: "#4caf50" }}
+                  />
+                ) : pdfFailed ? (
+                  <ErrorOutline
+                    fontSize="large"
+                    style={{ color: "#f44336" }}
+                  />
+                ) : (
+                  <PictureAsPdf
+                    fontSize="large"
+                    style={{ color: "white" }}
+                  />
+                )}
+              </IconButton>
+            </span>
+          </Tooltip>
 
           {shareUrl && (
             <Tooltip
@@ -1855,18 +2664,35 @@ export default function MyModal({
                 },
               },
             }}
-            title={closeHostedPresentation ? "Close presentation" : "Close"}
+            title={
+              closeHostedPresentation
+                ? getCooldownButtonLabel(
+                  "Close presentation",
+                  sessionMeta?.updateCooldown
+                )
+                : "Close"
+            }
           >
-            <IconButton
-              sx={{
-                ...buttonStyles,
-                marginLeft: isSessionMode || shareUrl || allowEdit || allowSlideshowManage ? "0" : "30px",
-              }}
-              aria-label={closeHostedPresentation ? "Close presentation" : "Close"}
-              onClick={handleCloseClick}
-            >
-              <Close fontSize="large" style={{ color: "white" }} />
-            </IconButton>
+            <span style={{ display: "inline-flex" }}>
+              <IconButton
+                sx={{
+                  ...buttonStyles,
+                  marginLeft:
+                    isSessionMode || shareUrl || allowEdit || allowSlideshowManage
+                      ? "0"
+                      : "30px",
+                }}
+                aria-label={
+                  closeHostedPresentation ? "Close presentation" : "Close"
+                }
+                disabled={Boolean(
+                  closeHostedPresentation && disablePresentationControls
+                )}
+                onClick={handleCloseClick}
+              >
+                <Close fontSize="large" style={{ color: "white" }} />
+              </IconButton>
+            </span>
           </Tooltip>
         </div>
         <div className="title">
@@ -1926,7 +2752,44 @@ export default function MyModal({
                   renderNasheedFooter()
                 )}
               </div>
+              {sessionMeta?.isLeader &&
+                sessionMeta.updateCooldown?.isCoolingDown && (
+                  <div
+                    onClick={(event) => event.stopPropagation()}
+                    style={{
+                      width: "100%",
+                      maxWidth: 600,
+                      margin: "0 auto 8px",
+                      textAlign: "left",
+                    }}
+                  >
+                    <ApiCooldownNotice
+                      cooldown={sessionMeta.updateCooldown}
+                      compact
+                    />
+                  </div>
+                )}
+              {sessionMeta?.isLeader &&
+                sessionMeta.endCooldown?.isCoolingDown && (
+                  <div
+                    onClick={(event) => event.stopPropagation()}
+                    style={{
+                      width: "100%",
+                      maxWidth: 600,
+                      margin: "0 auto 8px",
+                      textAlign: "left",
+                    }}
+                  >
+                    <Box sx={{ mb: 0.5, fontWeight: 600 }}>
+                      Session termination
+                    </Box>
 
+                    <ApiCooldownNotice
+                      cooldown={sessionMeta.endCooldown}
+                      compact
+                    />
+                  </div>
+                )}
               {sessionMeta?.isOutOfSync && (
                 <div className="sync-banner">
                   <span>You are out of sync with the leader.</span>

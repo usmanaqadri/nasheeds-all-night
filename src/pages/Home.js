@@ -6,7 +6,7 @@ import Loader from "../components/Loader.js";
 import MyModal from "../components/Modal.js";
 import NasheedBoard, { nasheedCardHoverSx } from "../components/NasheedBoard.js";
 import Searchbar from "../components/Searchbar.js";
-import { baseURL } from "../utils/constants.js";
+import { apiRequest } from "../utils/apiClient.js";
 import { useAuth } from "../components/AuthContext.js";
 import SeoHelmet from "../components/SeoHelmet.js";
 import {
@@ -17,7 +17,10 @@ import {
 } from "../utils/helperFunctions.js";
 import { buildSlideshowModalData } from "../utils/slideshowHelpers.js";
 
-const Home = ({ onPresent } = {}) => {
+const HomeLibrary = ({
+  onPresent,
+  presentationDisabled = false,
+} = {}) => {
   const navigate = useNavigate();
   const { search, hash, state } = useLocation();
   const homeHref = useHref("/");
@@ -42,9 +45,9 @@ const Home = ({ onPresent } = {}) => {
     : localSelection;
   const shareUrl = sharedNasheedKey && selectedNasheed?.isPublic
     ? new URL(
-        `${homeHref}?${new URLSearchParams({ nasheed: sharedNasheedKey })}`,
-        window.location.origin,
-      ).href
+      `${homeHref}?${new URLSearchParams({ nasheed: sharedNasheedKey })}`,
+      window.location.origin,
+    ).href
     : null;
   const slideshowEmptyMessage = loggedIn && slideshows.length === 0 && !searchQuery.trim()
     ? "You don’t have any slideshows yet"
@@ -77,72 +80,87 @@ const Home = ({ onPresent } = {}) => {
     onError: showSignInError,
   });
 
+
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
+
+    const requestToken = localStorage.getItem("token");
+
+    const isCurrentRequest = () =>
+      !cancelled &&
+      !controller.signal.aborted &&
+      requestToken === localStorage.getItem("token");
 
     const fetchNasheeds = async () => {
       setLoading(true);
 
+      // Clear data belonging to the previous session.
+      setNasheeds(null);
+      setFilteredNasheeds([]);
+      setSlideshows([]);
+      setFilteredSlideshows([]);
+      setLocalSelection(null);
+
       try {
         const userId = user?.id;
-        const queryParam = userId
-          ? `?userId=${encodeURIComponent(userId)}`
-          : "";
 
         const requests = [
-          fetch(`${baseURL}/nasheed${queryParam}`),
+          apiRequest("/nasheed", {
+            auth: userId ? "required" : "none",
+            signal: controller.signal,
+          }),
         ];
 
         if (userId) {
           requests.push(
-            fetch(`${baseURL}/slideshow?userId=${encodeURIComponent(userId)}`)
+            apiRequest("/slideshow", {
+              auth: "required",
+              signal: controller.signal,
+            })
           );
         }
 
-        const responses = await Promise.all(requests);
+        const [nasheedData, slideshowData] =
+          await Promise.all(requests);
 
-        const [nasheedResponse, slideshowResponse] = responses;
-
-        if (!nasheedResponse.ok) {
-          throw new Error("Failed to fetch nasheeds");
-        }
-
-        const { nasheeds: nasheedList } = await nasheedResponse.json();
+        const { nasheeds: nasheedList } = nasheedData;
 
         const sorted = [...nasheedList].sort(alphabetize);
 
         const nasheedMap = Object.fromEntries(
-          sorted.map((nasheed) => [String(nasheed._id), nasheed])
+          sorted.map((nasheed) => [
+            String(nasheed._id),
+            nasheed,
+          ])
         );
 
         let hydratedSlideshows = [];
 
-        if (slideshowResponse) {
-          if (!slideshowResponse.ok) {
-            throw new Error("Failed to fetch slideshows");
-          }
-
-          const slideshowData = await slideshowResponse.json();
-
-          const rawSlideshows = slideshowData.slideshows || [];
+        if (slideshowData) {
+          const rawSlideshows =
+            slideshowData.slideshows || [];
 
           hydratedSlideshows = rawSlideshows
             .map((slideshow) => {
               try {
-                return buildSlideshowModalData(slideshow, nasheedMap);
+                return buildSlideshowModalData(
+                  slideshow,
+                  nasheedMap
+                );
               } catch (error) {
                 console.error(
                   `Failed to hydrate slideshow: ${slideshow.title}`,
                   error
                 );
+
                 return null;
               }
             })
             .filter(Boolean);
         }
 
-        // Ignore results from outdated requests.
-        if (cancelled) return;
+        if (!isCurrentRequest()) return;
 
         setNasheeds(sorted);
         setFilteredNasheeds(sorted);
@@ -150,13 +168,27 @@ const Home = ({ onPresent } = {}) => {
         setFilteredSlideshows(hydratedSlideshows);
 
       } catch (error) {
-        if (!cancelled) {
-          console.error("Failed to fetch homepage data:", error);
-          setAlertMessage(error.message || "Failed to fetch homepage data");
-          setShowAlert(true);
+        if (
+          !isCurrentRequest() ||
+          error.name === "AbortError" ||
+          error.status === 401
+        ) {
+          return;
         }
+
+        console.error(
+          "Failed to fetch homepage data:",
+          error
+        );
+
+        setAlertMessage(
+          error.message || "Failed to fetch homepage data"
+        );
+
+        setShowAlert(true);
+
       } finally {
-        if (!cancelled) {
+        if (isCurrentRequest()) {
           setLoading(false);
         }
       }
@@ -166,8 +198,10 @@ const Home = ({ onPresent } = {}) => {
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [user?.id]);
+
 
   const handleSearch = (search) => {
     setSearchQuery(search);
@@ -195,6 +229,8 @@ const Home = ({ onPresent } = {}) => {
   const handleClick = (index) => () => {
     const selected = results[index];
     if (onPresent) {
+      if (presentationDisabled || !selected) return;
+
       onPresent(selected);
       return;
     }
@@ -315,11 +351,11 @@ const Home = ({ onPresent } = {}) => {
               {...(loggedIn
                 ? { component: Link, to: createPath }
                 : {
-                    onClick: () => {
-                      signInDestination.current = createPath;
-                      loginToCreate();
-                    },
-                  })}
+                  onClick: () => {
+                    signInDestination.current = createPath;
+                    loginToCreate();
+                  },
+                })}
               aria-labelledby="empty-results-action"
               sx={{
                 ...nasheedCardHoverSx,
@@ -354,6 +390,7 @@ const Home = ({ onPresent } = {}) => {
             <NasheedBoard
               nasheeds={results}
               onClick={handleClick}
+              disabled={Boolean(onPresent && presentationDisabled)}
             />
           )}
         </>
@@ -368,6 +405,17 @@ const Home = ({ onPresent } = {}) => {
         />
       )}
     </div>
+  );
+};
+
+const Home = (props) => {
+  const { user } = useAuth();
+
+  return (
+    <HomeLibrary
+      key={user?.id || "anonymous"}
+      {...props}
+    />
   );
 };
 

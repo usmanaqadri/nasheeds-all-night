@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Avatar,
   Box,
@@ -29,9 +34,19 @@ import {
 import { useGoogleLogin } from "@react-oauth/google";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "./AuthContext";
-import { baseURL } from "../utils/constants";
-import { createLiveSession, getHostedLiveSession } from "../utils/liveSession";
+import {
+  createLiveSession,
+  getHostedLiveSession,
+  getLiveSession,
+} from "../utils/liveSession";
 import { handleGoogleLogin, SnackbarAlert } from "../utils/helperFunctions";
+import { getApiCooldown } from "../utils/apiClient";
+import { useApiCooldown } from "../hooks/useApiCooldown";
+import { getCooldownButtonLabel } from "../utils/cooldownFeedback";
+import {
+  getErrorFeedback,
+  FEEDBACK_CATEGORIES,
+} from "../utils/errorFeedback";
 
 const createActions = [
   { path: "/create/nasheed", label: "New Nasheed", Icon: LibraryAddOutlined },
@@ -39,13 +54,16 @@ const createActions = [
   { path: "/create/session", label: "Host a session", Icon: CastConnectedOutlined },
 ];
 
-export default function HeaderMenu({ isHome }) {
-  const { loggedIn, user, signOut, setLoggedIn, setUser, expireSession } = useAuth();
+function HeaderMenuContent({ isHome }) {
+  const { loggedIn, user, signOut, setLoggedIn, setUser } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [hostedSession, setHostedSession] = useState(null);
   const [startingSession, setStartingSession] = useState(false);
   const [hostError, setHostError] = useState("");
+  const [hostErrorType, setHostErrorType] = useState("error");
+  const [hostErrorPersistent, setHostErrorPersistent] =
+    useState(false);
   const [anchorEl, setAnchorEl] = useState(null);
   const [tooltipPath, setTooltipPath] = useState(null);
   const [joinOpen, setJoinOpen] = useState(false);
@@ -54,29 +72,96 @@ export default function HeaderMenu({ isHome }) {
   const [checkingCode, setCheckingCode] = useState(false);
   const pendingJoin = useRef(null);
   const codeInput = useRef(null);
+  const lifecycleRef = useRef(null);
+  const pendingHost = useRef(false);
   const open = Boolean(anchorEl);
   const accountName = user?.name || user?.email || "Account";
 
-  const login = useGoogleLogin({
-    onSuccess: ({ code }) => handleGoogleLogin(code, setLoggedIn, setUser),
-    flow: "auth-code",
-    onError: (err) => console.log("Login Failed:", err),
+  const startSessionPath = "/live-session/create";
+
+  const startSessionCooldown = useApiCooldown(startSessionPath, {
+    method: "POST",
+    auth: "required",
+    enabled: Boolean(loggedIn && user?.id),
   });
 
-  useEffect(() => () => pendingJoin.current?.abort(), []);
+  const clearHostError = () => {
+    setHostError("");
+    setHostErrorType("error");
+    setHostErrorPersistent(false);
+  };
+
+  const showHostError = (
+    message,
+    type = "error",
+    persistent = false
+  ) => {
+    setHostError(message);
+    setHostErrorType(type);
+    setHostErrorPersistent(persistent);
+  };
+
+  const login = useGoogleLogin({
+    onSuccess: ({ code }) => handleGoogleLogin(code, setLoggedIn, setUser),
+    flow: "auth-code"
+  });
+
+  useLayoutEffect(() => {
+    const lifecycle = {
+      controller: new AbortController(),
+      token: localStorage.getItem("token"),
+    };
+
+    lifecycleRef.current = lifecycle;
+
+    return () => {
+      lifecycle.controller.abort();
+      pendingJoin.current?.abort();
+
+      lifecycleRef.current = null;
+      pendingJoin.current = null;
+      pendingHost.current = false;
+    };
+  }, []);
+
+  const isCurrentLifecycle = (lifecycle) =>
+    Boolean(
+      lifecycle &&
+      lifecycleRef.current === lifecycle &&
+      !lifecycle.controller.signal.aborted &&
+      lifecycle.token === localStorage.getItem("token")
+    );
+
 
   useEffect(() => {
     if (!open || !user?.id) return;
+
+    const lifecycle = lifecycleRef.current;
     const controller = new AbortController();
-    getHostedLiveSession(user.id, controller.signal)
+
+    const isCurrent = () =>
+      !controller.signal.aborted &&
+      isCurrentLifecycle(lifecycle);
+
+    setHostedSession(null);
+
+    if (!isCurrent()) return;
+
+    getHostedLiveSession(controller.signal)
       .then((session) => {
-        if (!controller.signal.aborted) setHostedSession(session);
+        if (isCurrent()) {
+          setHostedSession(session);
+        }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setHostedSession(null);
+        if (isCurrent()) {
+          setHostedSession(null);
+        }
       });
+
     return () => controller.abort();
   }, [open, user?.id]);
+
 
   const resetJoinValidation = () => {
     pendingJoin.current?.abort();
@@ -99,29 +184,93 @@ export default function HeaderMenu({ isHome }) {
   };
 
   const handleHostSession = async () => {
-    if (startingSession || hostedSession) return;
-    const token = localStorage.getItem("token");
-    if (!token) {
+    const lifecycle = lifecycleRef.current;
+
+    if (pendingHost.current || hostedSession) return;
+
+    if (
+      !user?.id ||
+      !lifecycle?.token ||
+      !isCurrentLifecycle(lifecycle)
+    ) {
       closeMenu();
-      setHostError("Sign in first to start a live session.");
+
+      showHostError(
+        "Sign in first to start a live session.",
+        "warning"
+      );
+
       return;
     }
 
+    if (
+      getApiCooldown(startSessionPath, {
+        method: "POST",
+        auth: "required",
+      })
+    ) {
+      return;
+    }
+
+    pendingHost.current = true;
+
     setStartingSession(true);
-    setHostError("");
+    clearHostError();
     closeMenu();
+
     try {
-      const sessionId = await createLiveSession(null, token);
+      const sessionId = await createLiveSession(null, {
+        signal: lifecycle.controller.signal,
+      });
+
+      if (!isCurrentLifecycle(lifecycle)) return;
+
       navigate(`/session/${sessionId}`);
     } catch (error) {
-      if (error.status === 401) {
-        expireSession(token);
-        setHostError("Your sign-in expired. Sign in again to continue.");
-      } else {
-        setHostError(error.message || "Failed to create live session.");
+      if (
+        !isCurrentLifecycle(lifecycle) ||
+        error.status === 401
+      ) {
+        return;
       }
+
+      const feedback = getErrorFeedback(error, {
+        fallbackMessage: "Unable to create the live session.",
+      });
+
+      if (!feedback) return;
+
+      if (feedback.category === FEEDBACK_CATEGORIES.RATE_LIMIT) {
+        showHostError(
+          "Too many session creation requests. " +
+          "Open the menu to check when you can try again.",
+          "warning"
+        );
+
+        return;
+      }
+
+      if (feedback.category === FEEDBACK_CATEGORIES.NETWORK) {
+        showHostError(
+          "Unable to confirm whether the live session was created. " +
+          "Check your hosted session before trying again.",
+          "warning",
+          true
+        );
+
+        return;
+      }
+
+      showHostError(
+        feedback.message,
+        feedback.type,
+        feedback.persistent
+      );
     } finally {
-      setStartingSession(false);
+      if (isCurrentLifecycle(lifecycle)) {
+        pendingHost.current = false;
+        setStartingSession(false);
+      }
     }
   };
 
@@ -140,55 +289,69 @@ export default function HeaderMenu({ isHome }) {
     event.stopPropagation();
   };
 
+
   const handleJoin = async (event) => {
     event.preventDefault();
-    const code = sessionCode.trim();
-    if (!code || pendingJoin.current) return;
+
+    const lifecycle = lifecycleRef.current;
+    const code = sessionCode.trim().toLowerCase();
+
+    if (
+      !code ||
+      pendingJoin.current ||
+      !isCurrentLifecycle(lifecycle)
+    ) {
+      return;
+    }
+
+    if (!/^[a-f0-9]{6}$/.test(code)) {
+      setJoinError("No session with that code.");
+      codeInput.current?.focus();
+      return;
+    }
 
     const controller = new AbortController();
+
     pendingJoin.current = controller;
     setCheckingCode(true);
     setJoinError("");
 
+    const isCurrent = () =>
+      !controller.signal.aborted &&
+      pendingJoin.current === controller &&
+      isCurrentLifecycle(lifecycle);
+
     try {
-      const response = await fetch(
-        `${baseURL}/live-session/session/${encodeURIComponent(code)}`,
-        { signal: controller.signal },
+      const found = await getLiveSession(
+        code,
+        controller.signal
       );
 
-      let errorMessage;
-      if (response.status === 404) {
-        errorMessage = "No session with that code.";
-      } else {
-        if (!response.ok) throw new Error("Session lookup failed.");
+      if (!isCurrent()) return;
 
-        const { foundLiveSession } = await response.json();
-        if (!foundLiveSession) {
-          errorMessage = "No session with that code.";
-        } else if (!foundLiveSession.isActive) {
-          errorMessage = "This live session has ended.";
-        }
-      }
+      navigateFromMenu(
+        `/session/${encodeURIComponent(found.sessionId)}`
+      );
+    } catch (error) {
+      if (!isCurrent()) return;
 
-      if (controller.signal.aborted) return;
-      if (errorMessage) {
-        setJoinError(errorMessage);
-        codeInput.current?.focus();
+      if (error.status === 404) {
+        setJoinError("No session with that code.");
+      } else if (error.status === 410) {
+        setJoinError("This live session has ended.");
       } else {
-        navigateFromMenu(`/session/${encodeURIComponent(code)}`);
-      }
-    } catch {
-      if (!controller.signal.aborted) {
         setJoinError("Couldn’t check the code. Try again.");
-        codeInput.current?.focus();
       }
+
+      codeInput.current?.focus();
     } finally {
-      if (pendingJoin.current === controller) {
+      if (isCurrent()) {
         pendingJoin.current = null;
         setCheckingCode(false);
       }
     }
   };
+
 
   return (
     <>
@@ -282,17 +445,26 @@ export default function HeaderMenu({ isHome }) {
         {createActions.map(({ path, label, Icon }) => {
           const isHostAction = path === "/create/session";
           const alreadyHosting = isHostAction && Boolean(hostedSession);
+          const actionLabel = isHostAction
+            ? getCooldownButtonLabel(label, startSessionCooldown)
+            : label;
           const contents = (
             <>
               <ListItemIcon><Icon /></ListItemIcon>
-              <ListItemText primary={label} />
+              <ListItemText primary={actionLabel} />
             </>
           );
 
           return loggedIn && !alreadyHosting ? (
             <MenuItem
               key={path}
-              disabled={isHostAction && startingSession}
+              disabled={
+                isHostAction &&
+                (
+                  startingSession ||
+                  startSessionCooldown.isCoolingDown
+                )
+              }
               onClick={isHostAction ? handleHostSession : () => navigateFromMenu(path)}
             >
               {contents}
@@ -444,7 +616,24 @@ export default function HeaderMenu({ isHome }) {
         )}
       </Menu>
 
-      <SnackbarAlert type="error" message={hostError} open={Boolean(hostError)} onClose={() => setHostError("")} />
+      <SnackbarAlert
+        type={hostErrorType}
+        message={hostError}
+        open={Boolean(hostError)}
+        persistent={hostErrorPersistent}
+        onClose={clearHostError}
+      />
     </>
+  );
+}
+export default function HeaderMenu(props) {
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+
+  return (
+    <HeaderMenuContent
+      key={`${user?.id || "anonymous"}:${pathname}`}
+      {...props}
+    />
   );
 }

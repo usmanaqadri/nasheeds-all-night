@@ -143,9 +143,8 @@ export const hydrateSlides = (slides = [], nasheedMap = {}) =>
     };
   });
 
-export const buildSlideshowPayload = ({ title, slides, creatorId }) => ({
+export const buildSlideshowPayload = ({ title, slides }) => ({
   title: title.trim(),
-  creatorId,
   slides: slides.map((slide) =>
     slide.type === "custom"
       ? {

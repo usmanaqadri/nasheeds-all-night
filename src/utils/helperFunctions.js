@@ -1,6 +1,7 @@
 import { jwtDecode } from "jwt-decode";
 import { Alert, Snackbar } from "@mui/material";
-import { baseURL } from "./constants";
+import { apiRequest, ApiError } from "./apiClient";
+import { getFeedbackAutoHideDuration } from "./errorFeedback";
 
 export const alphabetize = (a, b) =>
   a.engTitle
@@ -10,13 +11,13 @@ export const alphabetize = (a, b) =>
     .replace(/Ā/g, "A")
     .replace(/Ḥ/g, "H")
     .replace(/Ī/g, "I") >
-  b.engTitle
-    .replace(/Ṣ/g, "S")
-    .replace(/Ṭ/g, "T")
-    .replace(/ʿ/g, "")
-    .replace(/Ā/g, "A")
-    .replace(/Ḥ/g, "H")
-    .replace(/Ī/g, "I")
+    b.engTitle
+      .replace(/Ṣ/g, "S")
+      .replace(/Ṭ/g, "T")
+      .replace(/ʿ/g, "")
+      .replace(/Ā/g, "A")
+      .replace(/Ḥ/g, "H")
+      .replace(/Ī/g, "I")
     ? 1
     : -1;
 
@@ -47,47 +48,125 @@ export const removeDiacritics = (str) => {
     .replace(/[ʾʿ]/g, "'");
 };
 
-export const handleGoogleLogin = async (code, setLoggedIn, setUser) => {
+export const handleGoogleLogin = async (
+  code,
+  setLoggedIn,
+  setUser,
+  onFailure
+) => {
   try {
-    const res = await fetch(`${baseURL}/user/auth`, {
+    const data = await apiRequest("/user/auth", {
+      auth: "none",
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ code }),
+      body: { code },
     });
 
-    const data = await res.json();
-
-    if (!res.ok) {
-      console.log("login failed: ", data.message);
-      return false;
+    if (
+      typeof data?.token !== "string" ||
+      !data.token.trim()
+    ) {
+      throw new ApiError(
+        "The sign-in response was invalid.",
+        200,
+        null,
+        {
+          code: "INVALID_AUTH_RESPONSE",
+          retryable: false,
+        }
+      );
     }
 
     const user = jwtDecode(data.token);
+
     localStorage.setItem("token", data.token);
+
     setUser(user);
     setLoggedIn(true);
+
     return true;
   } catch (error) {
-    console.log("network error: ", error);
+    const failure =
+      error instanceof ApiError
+        ? error
+        : new ApiError(
+          "Could not complete sign-in. Please try again.",
+          0,
+          null,
+          {
+            code: "SIGN_IN_FAILED",
+            retryable: false,
+          }
+        );
+
+    console.warn("Sign-in failed:", failure.code);
+
+    if (typeof onFailure === "function") {
+      try {
+        onFailure(failure);
+      } catch {
+        console.warn("Sign-in failure handler failed.");
+      }
+    }
+
     return false;
   }
 };
 
-export const SnackbarAlert = ({ type, message, open, onClose }) => {
+export const SnackbarAlert = ({
+  type,
+  message,
+  open,
+  onClose,
+  persistent = false,
+  autoHideDuration,
+}) => {
+  const severity = [
+    "success",
+    "info",
+    "warning",
+    "error",
+  ].includes(type)
+    ? type
+    : "error";
+
+  const duration = persistent
+    ? null
+    : autoHideDuration !== undefined
+      ? autoHideDuration
+      : getFeedbackAutoHideDuration(severity);
+
+  const handleClose = (event, reason) => {
+    if (reason === "clickaway") {
+      return;
+    }
+
+    onClose?.(event, reason);
+  };
+
   return (
     <Snackbar
-      open={open}
-      autoHideDuration={3000}
-      onClose={onClose}
-      anchorOrigin={{ vertical: "top", horizontal: "center" }}
+      open={Boolean(open)}
+      autoHideDuration={duration}
+      onClose={handleClose}
+      anchorOrigin={{
+        vertical: "top",
+        horizontal: "center",
+      }}
     >
       <Alert
-        onClose={onClose}
-        severity={type || "error"}
+        onClose={onClose ? handleClose : undefined}
+        severity={severity}
         variant="filled"
-        sx={{ fontSize: "1.3rem" }}
+        role={
+          severity === "error" ||
+            severity === "warning"
+            ? "alert"
+            : "status"
+        }
+        sx={{
+          fontSize: "1.3rem",
+          overflowWrap: "anywhere",
+        }}
       >
         {message}
       </Alert>
