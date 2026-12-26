@@ -454,3 +454,65 @@ test("interrupted and repeated carousel navigation follows the viewport without 
   expect(button("Previous")).toBeDisabled();
   unmount();
 });
+
+test("bulk and individual toggles cover stanzas and editable and repeated refrains", () => {
+  visit("/create/nasheed");
+  change(screen.getAllByPlaceholderText("English translation")[0], "Opening lyric");
+  fireEvent.click(screen.getByTitle("Make refrain"));
+  fireEvent.click(screen.getAllByTitle("Repeat this block")[1]);
+  fireEvent.click(button(/Add Stanza at End/));
+  expect(button("Expand All")).toBeDisabled();
+  fireEvent.click(button("Collapse All"));
+  expect(screen.queryByPlaceholderText("English translation")).toBeNull();
+  expect(screen.getAllByText("Opening lyric")).toHaveLength(3);
+  expect(button("Collapse All")).toBeDisabled();
+  for (const title of ["Drag to reorder", "Repeat this block", "Remove from sequence"]) {
+    expect(screen.getAllByTitle(title)).toHaveLength(4);
+  }
+  fireEvent.click(button("Expand Repeated Refrain 3"));
+  expect(screen.getAllByPlaceholderText("English translation")).toHaveLength(2);
+  fireEvent.click(button("Collapse Repeated Refrain 3"));
+  fireEvent.click(button("Expand All"));
+  expect(screen.getAllByPlaceholderText("English translation")).toHaveLength(8);
+  expect(screen.getAllByPlaceholderText("English translation")[0]).toHaveValue("Opening lyric");
+  fireEvent.click(button("Collapse Stanza 1"));
+  expect(screen.getAllByPlaceholderText("English translation")).toHaveLength(6);
+});
+
+test("collapsed state follows sequence occurrences through insertion, repetition and removal", () => {
+  visit("/create/nasheed");
+  fireEvent.click(button("Collapse All"));
+  fireEvent.click(screen.getByTitle("Repeat this block"));
+  expect(button("Collapse Stanza 2")).toBeEnabled();
+  fireEvent.click(screen.getAllByTitle("Remove from sequence")[0]);
+  expect(button("Collapse Stanza 1")).toBeEnabled();
+  expect(button("Expand All")).toBeDisabled();
+  fireEvent.click(button("Collapse All"));
+  expect(screen.queryByRole("button", { name: /Insert New Stanza/ })).toBeNull();
+  fireEvent.click(button("Insert new stanza after Stanza 1"));
+  expect(button("Expand Stanza 1")).toBeEnabled();
+  expect(button("Collapse Stanza 2")).toBeEnabled();
+});
+
+test("dragging a collapsed stanza keeps its preview and expansion state together", () => {
+  // jsdom has no layout for collision detection. Supply the resulting drop to the editor.
+  const dnd = require("@dnd-kit/core");
+  const OriginalContext = dnd.DndContext;
+  let drop;
+  dnd.DndContext = function CaptureDrop(props) {
+    drop = props.onDragEnd;
+    return <OriginalContext {...props} />;
+  };
+  try {
+    visit("/create/nasheed");
+    change(screen.getAllByPlaceholderText("English translation")[0], "Moved lyric");
+    fireEvent.click(button(/Add Stanza at End/));
+    fireEvent.click(button("Collapse Stanza 1"));
+    act(() => drop({ active: { id: "seq-0" }, over: { id: "seq-1" } }));
+    expect(button("Collapse Stanza 1")).toHaveAttribute("aria-expanded", "true");
+    expect(button("Expand Stanza 2")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Moved lyric")).toBeVisible();
+  } finally {
+    dnd.DndContext = OriginalContext;
+  }
+});
