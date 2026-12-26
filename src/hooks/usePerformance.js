@@ -943,6 +943,9 @@ export default function usePerformance({
 
         setActiveCueIndex(index);
 
+        // Setting currentTime keeps playing audio running during continuous scrubs.
+        if (!audio.paused) return;
+
         if (shouldPlay) {
             try {
                 await audio.play();
@@ -1127,6 +1130,7 @@ export default function usePerformance({
     };
 
     return {
+        audioRef,
         performance,
         performances,
         selectedPerformanceId,

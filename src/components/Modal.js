@@ -66,6 +66,7 @@ import {
 import { getNasheedSlides } from "../utils/nasheedSlides";
 import { sanitizeArabic } from "../utils/sanitizeArabic";
 import FormattedLine from "./FormattedLine";
+import PerformanceTimeline from "./performance/PerformanceTimeline";
 import usePerformance from "../hooks/usePerformance";
 import { getPerformanceSlides } from "../utils/performanceSlides";
 
@@ -192,6 +193,7 @@ export default function MyModal({
     ),
   });
   const {
+    audioRef,
     performance,
     performances,
     selectedPerformanceId,
@@ -2805,7 +2807,14 @@ export default function MyModal({
               )}
 
               <div className="presentation-footer-bottom">
-                {totalScreens > 1 && !disablePresentationControls && (
+                {isSyncedPerformance && !disablePresentationControls && (
+                  <PerformanceTimeline
+                    audioRef={audioRef}
+                    performance={performance}
+                    seekToTime={seekToTime}
+                  />
+                )}
+                {!isSyncedPerformance && totalScreens > 1 && !disablePresentationControls && (
                   <div className="presentation-slider">
                     {slideshowChapters.length > 1 && (
                       <div className="presentation-chapters" role="group" aria-label="Slideshow chapters">

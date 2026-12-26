@@ -147,3 +147,38 @@ test("starting a live session from the modal opts into replacing an active sessi
     localStorage.removeItem("token");
   }
 });
+
+test("performance timeline follows playback, scrubs within cues and keeps arrow jumps", () => {
+  const audio = new Audio();
+  Object.defineProperty(audio, "duration", { value: 30 });
+  const seekToTime = jest.fn();
+  const performance = {
+    title: "Recording",
+    cues: [{ startMs: 0, lineIds: ["1"] }, { startMs: 12250, lineIds: ["3"] }],
+  };
+  const hook = jest.spyOn(require("../hooks/usePerformance"), "default").mockReturnValue({
+    performance, performances: [performance], isActive: true, isPlaying: true,
+    activeCueIndex: 0, audioRef: { current: audio }, seekToTime,
+  });
+  try {
+    render(
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <AuthProvider>
+          <MyModal open onClose={() => {}} forcePresentationMode nasheed={exampleNasheed} />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+    const slider = screen.getByRole("slider", { name: "Performance playback position" });
+    audio.currentTime = 4.5;
+    fireEvent.timeUpdate(audio);
+    expect(slider).toHaveValue("4500");
+    fireEvent.change(slider, { target: { value: "7312" } });
+    expect(seekToTime).toHaveBeenCalledWith(7312);
+    fireEvent.keyDown(slider, { key: "ArrowRight", code: "ArrowRight" });
+    expect(seekToTime).toHaveBeenLastCalledWith(12250);
+    fireEvent.click(screen.getByRole("button", { name: /Cue 2 at/ }));
+    expect(seekToTime).toHaveBeenCalledTimes(3);
+  } finally {
+    hook.mockRestore();
+  }
+});

@@ -207,7 +207,16 @@ test("intro, pause, resume, cue boundaries, seek, error, end and teardown", asyn
     act(() => { audio.dispatchEvent(new Event("timeupdate")); });
     expect(result.current.activeCueIndex).toBe(cue);
   }
+  await act(async () => { await result.current.seekToTime(3456); });
+  expect(audio.currentTime).toBe(3.456);
+  expect(result.current.activeCueIndex).toBe(0);
+  expect(result.current.isPlaying).toBe(true);
+  expect(audio.play).toHaveBeenCalledTimes(1);
   await toggle();
+  expect(result.current.isPlaying).toBe(false);
+  await act(async () => { await result.current.seekToTime(5678); });
+  expect(audio.currentTime).toBe(5.678);
+  expect(result.current.activeCueIndex).toBe(1);
   expect(result.current.isPlaying).toBe(false);
   act(() => { result.current.seekToCue(0); });
   expect(audio.currentTime).toBe(1);

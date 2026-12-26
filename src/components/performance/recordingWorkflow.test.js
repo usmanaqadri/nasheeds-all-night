@@ -247,7 +247,7 @@ function mockWave() {
   const markers = [];
   const on = (event, callback) => { events[event] = callback; };
   const wave = {
-    on, getWrapper: () => document.createElement("div"), destroy: jest.fn(),
+    on, setTime: jest.fn(), getWrapper: () => document.createElement("div"), destroy: jest.fn(),
     registerPlugin: jest.fn(), getActivePlugins: () => [], getDuration: () => 9,
   };
   WaveSurfer.create.mockReturnValue(wave);
@@ -261,6 +261,27 @@ function mockWave() {
   });
   return { events, markers, wave };
 }
+
+test("clicking a current marker seeks to its exact cue without editing it", () => {
+  const { events, markers, wave } = mockWave();
+  const move = jest.fn();
+  let current = true;
+  const { unmount } = render(<PerformanceWaveform audioRef={{ current: new Audio() }} audioUrl="fixture"
+    cues={[{ startMs: 0 }, { startMs: 3824 }]} onCueMove={move} canInteract={() => true}
+    interactionGeneration={1} isInteractionGenerationCurrent={() => current} />);
+  act(() => { events.ready(); });
+  const marker = markers[1];
+  events["region-clicked"](marker);
+  expect(wave.setTime).toHaveBeenCalledWith(3.824);
+  events["region-clicked"](markers[0]);
+  expect(wave.setTime).toHaveBeenLastCalledWith(0);
+  current = false;
+  events["region-clicked"](marker);
+  unmount();
+  events["region-clicked"](marker);
+  expect(wave.setTime).toHaveBeenCalledTimes(2);
+  expect(move).not.toHaveBeenCalled();
+});
 
 test("waveform converts cue drag to milliseconds and restores stale gestures", () => {
   const { events, markers, wave } = mockWave();
