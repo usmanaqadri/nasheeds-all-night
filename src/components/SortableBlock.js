@@ -174,6 +174,7 @@ export function SortableBlock({
 
       <textarea
         className="arab-text"
+        lang={block.language === "ur" ? "ur" : undefined}
         name={`arab_${index}`}
         placeholder="Enter Arabic/Urdu line"
         value={block.arab}

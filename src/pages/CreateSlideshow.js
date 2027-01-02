@@ -116,6 +116,7 @@ const LyricLine = ({ line, layout, compact = false }) => (
   >
     <Typography
       dir="rtl"
+      lang={line.language === "ur" ? "ur" : "ar"}
       sx={{
         fontSize: compact ? "2rem" : "2.2rem",
         overflowWrap: "anywhere",
@@ -1184,6 +1185,7 @@ const SlideshowEditor = () => {
 
                             <Typography
                               dir="rtl"
+                              lang={n.language?.includes("ur") && !n.language.includes("ar") ? "ur" : undefined}
                               color="text.secondary"
                               sx={{
                                 fontSize: "1.8rem",

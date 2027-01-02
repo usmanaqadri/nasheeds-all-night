@@ -2895,6 +2895,7 @@ const PerformanceEditor = forwardRef(
                                 <Typography
                                     key={`${line._id}-${index}`}
                                     dir="rtl"
+                                    lang={line?.language === "ur" ? "ur" : "ar"}
                                     sx={{
                                         fontSize: "1.5rem",
                                         lineHeight: 2.5,
@@ -3016,6 +3017,7 @@ const PerformanceEditor = forwardRef(
                                                     label={
                                                         <Typography
                                                             dir="rtl"
+                                                            lang={line?.language === "ur" ? "ur" : "ar"}
                                                             sx={{
                                                                 fontSize: "1.4rem",
                                                                 lineHeight: 2.5,
@@ -3132,6 +3134,7 @@ const PerformanceEditor = forwardRef(
                                                     <Typography
                                                         key={`${line._id}-${index}`}
                                                         dir="rtl"
+                                                        lang={line?.language === "ur" ? "ur" : "ar"}
                                                         sx={{
                                                             fontSize: "1.3rem",
                                                             lineHeight: 2.5,

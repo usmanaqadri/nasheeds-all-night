@@ -325,6 +325,7 @@ export default function CueLyricsDialog({
                                                         }
                                                         inputProps={{
                                                             dir,
+                                                            lang: key === "arab" ? original.language : undefined,
                                                             style: {
                                                                 fontSize:
                                                                     key === "arab"

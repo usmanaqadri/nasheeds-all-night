@@ -69,6 +69,7 @@ function NasheedBoard({
         {nasheed.engTitle}
       </Typography>
       <Typography
+        lang={nasheed.language?.includes("ur") && !nasheed.language.includes("ar") ? "ur" : undefined}
         sx={{
           fontFamily: "'Noto Nastaliq Urdu', serif",
           direction: "rtl",

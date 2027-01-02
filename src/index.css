@@ -17,6 +17,14 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Nastaliq glyphs can extend into the space between words. */
+[lang|="ur"],
+.modal .arabText.urduText,
+.nasheed-title-urdu,
+.nasheed-edit-urdu textarea {
+  word-spacing: 0.35em;
+}
+
 *:focus {
   outline: none;
 }

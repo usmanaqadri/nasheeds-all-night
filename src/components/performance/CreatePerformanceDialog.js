@@ -705,7 +705,10 @@ export default function CreatePerformanceDialog({
                         </Typography>
 
                         {nasheed?.arabTitle && (
-                            <Typography color="text.secondary">
+                            <Typography
+                                color="text.secondary"
+                                lang={nasheed.language?.includes("ur") && !nasheed.language.includes("ar") ? "ur" : undefined}
+                            >
                                 {nasheed.arabTitle}
                             </Typography>
                         )}
